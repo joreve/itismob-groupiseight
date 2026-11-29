@@ -18,6 +18,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Google Books search. Everything is logged under the "GoogleBooks" Logcat tag:
@@ -47,6 +48,55 @@ public final class GoogleBooksClient {
             Log.e(TAG, "Search failed for query \"" + query + "\": " + e, e);
             throw e;
         }
+    }
+
+    /**
+     * Newest fiction (orderBy=newest, English) published inside [minMillis, maxMillis]. Only entries with a
+     * full publishedDate (yyyy-MM-dd), an author and a cover are kept. Dates are written to outDates
+     * (keyed by MediaItem id) so the caller can sort by real publication date.
+     */
+    static List<MediaItem> searchRecent(long minMillis, long maxMillis, Map<Integer, Long> outDates)
+            throws Exception {
+        String url = BASE + "?printType=books&maxResults=40&orderBy=newest&langRestrict=en&q="
+                + enc("subject:fiction");
+        String key = BuildConfig.GOOGLE_BOOKS_API_KEY;
+        boolean hasKey = key != null && !key.isEmpty();
+        Log.d(TAG, "Request (recent): GET " + url + " (api key: " + (hasKey ? "set" : "none") + ")");
+        try {
+            String body = fetch(hasKey ? url + "&key=" + enc(key) : url);
+            List<MediaItem> items = parse(filterRecent(body, minMillis, maxMillis, outDates));
+            Log.d(TAG, "Recent books kept: " + items.size());
+            return items;
+        } catch (Exception e) {
+            Log.e(TAG, "Recent books search failed: " + e, e);
+            throw e;
+        }
+    }
+
+    /** Keeps volumes with a full in-window publishedDate, an author and a cover; returns the filtered JSON. */
+    static String filterRecent(String json, long minMillis, long maxMillis, Map<Integer, Long> outDates)
+            throws Exception {
+        JSONArray arr = new JSONObject(json).optJSONArray("items");
+        JSONArray kept = new JSONArray();
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                JSONObject info = o == null ? null : o.optJSONObject("volumeInfo");
+                if (info == null || o.optString("id", "").isEmpty()) {
+                    continue;
+                }
+                long date = MediaApiService.parseDate(info.optString("publishedDate", ""));
+                JSONArray authors = info.optJSONArray("authors");
+                JSONObject links = info.optJSONObject("imageLinks");
+                if (date < minMillis || date > maxMillis || authors == null || authors.length() == 0
+                        || links == null || info.optString("title", "").isEmpty()) {
+                    continue;
+                }
+                kept.put(o);
+                outDates.put(ApiMediaCache.idFor("BOOK:" + o.getString("id")), date);
+            }
+        }
+        return new JSONObject().put("items", kept).toString();
     }
 
     /** Performs the GET. Package-private so it can be tested against a local server. */
