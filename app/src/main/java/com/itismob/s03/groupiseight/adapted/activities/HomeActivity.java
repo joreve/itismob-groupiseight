@@ -47,9 +47,6 @@ public class HomeActivity extends AppCompatActivity {
         setupCategoryTile(R.id.tile_music, R.drawable.ic_category_music,
                 R.string.category_music, MediaCategory.MUSIC);
 
-        setupSection(R.id.section_trending, R.id.list_trending,
-                R.string.home_section_trending, SampleMediaData.getTrendingMedia());
-
         // Popular media from the APIs, one section per category (hidden until loaded).
         setupPopularSection(R.id.section_popular_books, R.id.list_popular_books,
                 R.string.home_section_popular_books, MediaCategory.BOOK);
@@ -62,10 +59,7 @@ public class HomeActivity extends AppCompatActivity {
 
         setupSection(R.id.section_trending_adaptations, R.id.list_trending_adaptations,
                 R.string.home_section_trending_adaptations, SampleMediaData.getTrendingAdaptations());
-        setupSection(R.id.section_recently_added, R.id.list_recently_added,
-                R.string.home_section_recently_added, SampleMediaData.getRecentlyAdded());
-        setupSection(R.id.section_recommended, R.id.list_recommended,
-                R.string.home_section_recommended, SampleMediaData.getRecommendedMedia());
+        setupRecentlyAddedSection();
 
         setupBottomNavigation();
     }
@@ -124,6 +118,38 @@ public class HomeActivity extends AppCompatActivity {
                 if (!isFinishing() && !isDestroyed()) {
                     showMusicFallback(category, adapter, header, list);
                 }
+            }
+        });
+    }
+
+    /**
+     * Recently added: the newest releases across books, movies, TV and music (max 3 each, newest first).
+     * API only: the row stays hidden if every request fails or nothing was released in the windows.
+     */
+    private void setupRecentlyAddedSection() {
+        View header = findViewById(R.id.section_recently_added);
+        ((TextView) header.findViewById(R.id.section_title)).setText(R.string.home_section_recently_added);
+        header.findViewById(R.id.section_see_all).setOnClickListener(v -> openExplore(null, false));
+
+        RecyclerView list = findViewById(R.id.list_recently_added);
+        list.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        MediaAdapter adapter = new MediaAdapter(new ArrayList<>(), true);
+        list.setAdapter(adapter);
+
+        MediaApiService.getRecentlyAdded(new MediaApiService.Callback() {
+            @Override
+            public void onSuccess(List<MediaItem> items) {
+                if (isFinishing() || isDestroyed() || items.isEmpty()) {
+                    return; // empty success: nothing recent, no sample fallback
+                }
+                adapter.submitList(items);
+                header.setVisibility(View.VISIBLE);
+                list.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onError(Exception error) {
+                // Every provider failed: leave the row hidden (no sample fallback).
             }
         });
     }

@@ -17,8 +17,17 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -219,7 +228,7 @@ public final class MediaApiService {
     }
 
     /** Callbacks waiting for an in-flight lookup, so scrolling never fires duplicate requests. Main thread only. */
-    private static final java.util.Map<Integer, List<CreatorCallback>> PENDING_CREATORS = new java.util.HashMap<>();
+    private static final Map<Integer, List<CreatorCallback>> PENDING_CREATORS = new HashMap<>();
 
     /**
      * Fetches the director (movies: /movie/{id}/credits) or creator (TV: /tv/{id} created_by) for one
@@ -418,6 +427,352 @@ public final class MediaApiService {
         return out;
     }
 
+    // ------------------------------------------------------------------ Recently added (Home)
+
+    private static final long DAY_MS = 24L * 60 * 60 * 1000;
+    private static final int RECENT_PER_TYPE = 3;
+    private static final int RECENT_DAYS_MOVIES = 60;
+    private static final int RECENT_DAYS_TV = 90;
+    private static final int RECENT_DAYS_BOOKS = 90;
+    private static final int RECENT_DAYS_MUSIC = 90;
+    /** Logcat tag for diagnosing the Recently Added music row. */
+    private static final String RM = "RecentMusic";
+
+    /** Actual release / publication date (UTC midnight, ms) of each item fetched for Recently Added. */
+    private static final Map<Integer, Long> RECENT_DATES = new ConcurrentHashMap<>();
+
+    /**
+     * Newest releases for Home: up to 3 per type (books 90 days, movies 60, TV 90, music 90), merged and
+     * sorted strictly by real release date, newest first. A failed provider contributes nothing; the call
+     * only errors if all four fail. Never uses sample data.
+     */
+    public static void getRecentlyAdded(Callback callback) {
+        List<Task> tasks = new ArrayList<>();
+        tasks.add(() -> recentBooks());
+        tasks.add(() -> tmdbRecent("/discover/movie", "primary_release_date", "release_date",
+                MediaCategory.MOVIE, RECENT_DAYS_MOVIES));
+        tasks.add(() -> tmdbRecent("/discover/tv", "first_air_date", "first_air_date",
+                MediaCategory.TV_SERIES, RECENT_DAYS_TV));
+        tasks.add(() -> recentMusic());
+        runAll(tasks, new Callback() {
+            @Override
+            public void onSuccess(List<MediaItem> items) {
+                List<MediaItem> sorted = new ArrayList<>(items);
+                sortNewestFirst(sorted);
+                int music = 0;
+                for (MediaItem item : sorted) {
+                    if (item.getCategory() == MediaCategory.MUSIC) {
+                        music++;
+                    }
+                }
+                Log.d(RM, "Recently Added final list: " + sorted.size() + " item(s), of which music: " + music);
+                callback.onSuccess(sorted);
+            }
+
+            @Override
+            public void onError(Exception error) {
+                Log.e(RM, "Recently Added: all four providers failed: " + error);
+                callback.onError(error);
+            }
+        });
+    }
+
+    private static List<MediaItem> recentBooks() throws Exception {
+        long today = startOfTodayUtc();
+        List<MediaItem> books = GoogleBooksClient.searchRecent(
+                today - RECENT_DAYS_BOOKS * DAY_MS, today, RECENT_DATES);
+        return newestFirstTop(books);
+    }
+
+    /**
+     * TMDB discover restricted to the date window. The window query is ranked by popularity only to pick a
+     * pool of real releases (not obscure entries); the items kept are the 3 newest by actual date.
+     */
+    private static List<MediaItem> tmdbRecent(String path, String dateParam, String dateField,
+                                              MediaCategory category, int days) throws Exception {
+        if (BuildConfig.TMDB_API_KEY.isEmpty()) {
+            throw new IllegalStateException("TMDB_API_KEY missing in local.properties");
+        }
+        long today = startOfTodayUtc();
+        long min = today - days * DAY_MS;
+        String url = TMDB_BASE + path + "?api_key=" + BuildConfig.TMDB_API_KEY
+                + "&include_adult=false&sort_by=popularity.desc"
+                + "&" + dateParam + ".gte=" + formatDay(min)
+                + "&" + dateParam + ".lte=" + formatDay(today);
+        return newestFirstTop(parseTmdbRecent(get(url), dateField, category, min, today));
+    }
+
+    /** Parses a TMDB discover response, keeping only items with a full valid date inside [min, max]. */
+    static List<MediaItem> parseTmdbRecent(String json, String dateField, MediaCategory category,
+                                           long min, long max) throws Exception {
+        JSONArray arr = new JSONObject(json).optJSONArray("results");
+        List<MediaItem> out = new ArrayList<>();
+        if (arr == null) {
+            return out;
+        }
+        boolean movie = category == MediaCategory.MOVIE;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || !o.has("id")) {
+                continue;
+            }
+            long date = parseDate(o.optString(dateField, ""));
+            String title = o.optString(movie ? "title" : "name", "");
+            if (date < min || date > max || title.isEmpty()) {
+                continue; // missing/partial date, outside the window, or untitled
+            }
+            String poster = o.optString("poster_path", "");
+            String cover = poster.isEmpty() || poster.equals("null") ? null : TMDB_IMAGE + poster;
+            String key = category.name() + ":" + o.getInt("id");
+            MediaItem item = build(key, title, ApiMediaCache.getCreator(ApiMediaCache.idFor(key)), category,
+                    year(o.optString(dateField)), (float) (o.optDouble("vote_average", 0) / 2.0),
+                    null, null, cover);
+            RECENT_DATES.put(item.getId(), date);
+            out.add(item);
+        }
+        return out;
+    }
+
+    /**
+     * Option A: recent songs from the existing PH most-played chart, filtered by the chart's actual
+     * releaseDate (last 90 days). Reuses the unchanged chart URL and parser.
+     */
+    private static List<MediaItem> recentMusic() throws Exception {
+        long today = startOfTodayUtc();
+        long min = today - RECENT_DAYS_MUSIC * DAY_MS;
+        Log.d(RM, "Request: GET " + APPLE_CHART_URL);
+        Log.d(RM, "Date window (UTC): " + formatDay(min) + " .. " + formatDay(today)
+                + " (" + RECENT_DAYS_MUSIC + " days)");
+        try {
+            String body = get(APPLE_CHART_URL);
+            Log.d(RM, "Request SUCCEEDED (" + body.length() + " chars)");
+            List<MediaItem> songs = filterChartByDate(body, min, today);
+            List<MediaItem> top = newestFirstTop(songs);
+            Log.d(RM, "Songs passing filter: " + songs.size() + "; kept after 3-per-type cap: " + top.size()
+                    + " " + describeRecent(top));
+            return top;
+        } catch (Exception e) {
+            // An HTTP error shows up as "java.io.IOException: HTTP <status code>".
+            Log.e(RM, "Request or processing FAILED: " + e, e);
+            throw e;
+        }
+    }
+
+    private static String describeRecent(List<MediaItem> items) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < items.size(); i++) {
+            long d = dateOf(items.get(i));
+            sb.append(i > 0 ? ", " : "").append(items.get(i).getTitle()).append(" (")
+                    .append(d == Long.MIN_VALUE ? "no date" : formatDay(d)).append(")");
+        }
+        return sb.append("]").toString();
+    }
+
+    static List<MediaItem> filterChartByDate(String chartJson, long min, long max) throws Exception {
+        JSONObject feed = new JSONObject(chartJson).optJSONObject("feed");
+        JSONArray arr = feed == null ? null : feed.optJSONArray("results");
+        if (arr == null) {
+            throw new java.io.IOException("Apple RSS chart response has no feed.results array");
+        }
+        JSONArray kept = new JSONArray();
+        int withDate = 0;
+        long newest = Long.MIN_VALUE;
+        long oldest = Long.MAX_VALUE;
+        String badSample = null; // first releaseDate value that could not be parsed, for diagnosis
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) {
+                continue;
+            }
+            long date = parseDate(o.optString("releaseDate", ""));
+            if (date >= 0) {
+                withDate++;
+                newest = Math.max(newest, date);
+                oldest = Math.min(oldest, date);
+            } else if (badSample == null) {
+                badSample = o.has("releaseDate") ? "\"" + o.optString("releaseDate") + "\"" : "<field absent>";
+            }
+            if (date < min || date > max) {
+                continue; // no full date, too old, or in the future
+            }
+            kept.put(o);
+            RECENT_DATES.put(ApiMediaCache.idFor("MUSIC:" + o.optString("id", "")), date);
+        }
+        Log.d(RM, "Chart entries received: " + arr.length());
+        Log.d(RM, "Entries with a valid full releaseDate: " + withDate + " of " + arr.length()
+                + (badSample == null ? "" : " (first unusable value: " + badSample + ")"));
+        Log.d(RM, withDate == 0 ? "Newest/oldest releaseDate: none (no valid dates)"
+                : "Newest releaseDate: " + formatDay(newest) + ", oldest: " + formatDay(oldest));
+        Log.d(RM, "Entries passing the date filter [" + formatDay(min) + " .. " + formatDay(max) + "]: "
+                + kept.length());
+        if (kept.length() == 0) {
+            return new ArrayList<>(); // valid chart, nothing released recently
+        }
+        // Existing parser, unchanged: it just receives the already-filtered chart.
+        return parseAppleChart(new JSONObject().put("feed", new JSONObject().put("results", kept)).toString());
+    }
+
+    /** Newest first by real date; unknown dates sort last. Stable for equal dates. */
+    static void sortNewestFirst(List<MediaItem> items) {
+        Collections.sort(items, (a, b) -> Long.compare(dateOf(b), dateOf(a)));
+    }
+
+    private static long dateOf(MediaItem item) {
+        Long d = RECENT_DATES.get(item.getId());
+        return d == null ? Long.MIN_VALUE : d;
+    }
+
+    private static List<MediaItem> newestFirstTop(List<MediaItem> items) {
+        List<MediaItem> sorted = new ArrayList<>(items);
+        sortNewestFirst(sorted);
+        return new ArrayList<>(sorted.subList(0, Math.min(sorted.size(), RECENT_PER_TYPE)));
+    }
+
+    /** UTC midnight of today, in ms. */
+    static long startOfTodayUtc() {
+        return (System.currentTimeMillis() / DAY_MS) * DAY_MS;
+    }
+
+    /** Parses a full "yyyy-MM-dd" date (extra time part ignored) to UTC ms, or -1 if absent / partial / invalid. */
+    static long parseDate(String s) {
+        if (s == null || s.length() < 10 || s.charAt(4) != '-' || s.charAt(7) != '-') {
+            return -1;
+        }
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            f.setTimeZone(TimeZone.getTimeZone("UTC"));
+            f.setLenient(false);
+            return f.parse(s.substring(0, 10)).getTime();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static String formatDay(long utcMillis) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(utcMillis));
+    }
+
+    // ------------------------------------------------------------------ Apple chart: shared request
+
+    private static final String AC = "AppleChart";
+    private static final int APPLE_CONNECT_MS = 5_000;
+    private static final int APPLE_READ_MS = 10_000;
+    private static final long APPLE_RETRY_DELAY_MS = 300;
+    private static final long APPLE_CACHE_TTL_MS = 10 * 60 * 1000L;
+    private static final int APPLE_MAX_ATTEMPTS = 2; // 1 try + 1 retry
+
+    /** Per-URL state of the shared fetch. Guarded by synchronized (SHARED). */
+    private static final class Shared {
+        String body;                  // last successful raw JSON (only successes are ever cached)
+        long cachedAtMs;
+        FutureTask<String> inFlight;  // the network call currently running, if any
+    }
+
+    private static final Map<String, Shared> SHARED = new HashMap<>();
+
+    /**
+     * One network request shared by all callers of the same URL:
+     * - a fresh cached body (younger than ttlMs) is returned with no request;
+     * - if a request is already running, the caller waits for that same result (or the same failure);
+     * - otherwise this caller performs the request (with one retry, see fetchWithRetry) and caches a success.
+     * Failures are never cached. Waiting callers hold their pool thread only while the shared request runs.
+     *
+     * Theoretical worst case with the production settings: each attempt can take up to the connect timeout
+     * (5 s) plus a read timeout (10 s) = 15 s, so two attempts plus the 300 ms pause is about 30.3 s. Hostname
+     * resolution is not covered by the connect timeout, and the read timeout applies per read, so this is an
+     * approximate bound (the chart body is small).
+     */
+    static String sharedFetch(String url, int connectMs, int readMs, long retryDelayMs, long ttlMs)
+            throws Exception {
+        FutureTask<String> task;
+        boolean owner = false;
+        synchronized (SHARED) {
+            Shared state = SHARED.get(url);
+            if (state == null) {
+                state = new Shared();
+                SHARED.put(url, state);
+            }
+            long age = System.currentTimeMillis() - state.cachedAtMs;
+            if (state.body != null && age < ttlMs) {
+                Log.d(AC, "Chart served from cache (age " + (age / 1000) + " s): no network request");
+                return state.body;
+            }
+            if (state.inFlight == null) {
+                state.inFlight = new FutureTask<>(() -> fetchWithRetry(url, connectMs, readMs, retryDelayMs));
+                owner = true;
+            } else {
+                Log.d(AC, "Chart request already in flight: sharing its result");
+            }
+            task = state.inFlight;
+        }
+        if (owner) {
+            try {
+                task.run();
+                String body = null;
+                try {
+                    body = task.get(); // already finished; throws if the request failed
+                } catch (ExecutionException ignored) {
+                    // failure is rethrown to every caller below; nothing is cached
+                }
+                synchronized (SHARED) {
+                    Shared state = SHARED.get(url);
+                    if (body != null) {
+                        state.body = body;
+                        state.cachedAtMs = System.currentTimeMillis();
+                    }
+                }
+            } finally {
+                synchronized (SHARED) {
+                    SHARED.get(url).inFlight = null;
+                }
+            }
+        }
+        try {
+            return task.get();
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            throw cause instanceof Exception ? (Exception) cause : e;
+        }
+    }
+
+    /** One try plus one retry, retrying only timeouts and connection errors. */
+    private static String fetchWithRetry(String url, int connectMs, int readMs, long retryDelayMs)
+            throws Exception {
+        for (int attempt = 1; ; attempt++) {
+            long start = System.nanoTime();
+            Log.d(AC, "Network request, attempt " + attempt + "/" + APPLE_MAX_ATTEMPTS + ": GET " + url
+                    + " (connect timeout " + connectMs + " ms, read timeout " + readMs + " ms)");
+            try {
+                String body = get(url, connectMs, readMs);
+                Log.d(AC, "Attempt " + attempt + " succeeded in " + elapsedMs(start) + " ms (" + body.length()
+                        + " chars)");
+                return body;
+            } catch (Exception e) {
+                boolean retry = attempt < APPLE_MAX_ATTEMPTS && isRetryableNetworkError(e);
+                Log.w(AC, "Attempt " + attempt + " failed after " + elapsedMs(start) + " ms: " + e
+                        + (retry ? " -> retrying" : " -> giving up"));
+                if (!retry) {
+                    throw e;
+                }
+                Thread.sleep(retryDelayMs);
+            }
+        }
+    }
+
+    /** Timeouts and connection-level errors only. Not: HTTP status errors, DNS failures, bad JSON. */
+    static boolean isRetryableNetworkError(Exception e) {
+        return e instanceof java.net.SocketTimeoutException   // connect or read timeout
+                || e instanceof java.net.ConnectException
+                || e instanceof java.net.SocketException       // e.g. connection reset
+                || e instanceof java.io.EOFException;          // connection closed mid-response
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000L;
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static MediaItem build(String key, String title, String creator, MediaCategory category,
@@ -449,10 +804,19 @@ public final class MediaApiService {
     }
 
     private static String get(String urlString) throws Exception {
+        if (APPLE_CHART_URL.equals(urlString)) {
+            // Only the exact Apple PH chart URL is shared/cached/retried. Every other URL is unchanged.
+            return sharedFetch(urlString, APPLE_CONNECT_MS, APPLE_READ_MS, APPLE_RETRY_DELAY_MS, APPLE_CACHE_TTL_MS);
+        }
+        return get(urlString, 10_000, 10_000);
+    }
+
+    /** The original GET (same behaviour), with explicit timeouts. */
+    private static String get(String urlString, int connectTimeoutMs, int readTimeoutMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
         try {
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(10_000);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("Accept", "application/json");
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
