@@ -56,6 +56,9 @@
     <string name="home_section_popular_tv">Popular TV shows</string>
     <string name="home_section_popular_music">Popular music</string>
     <string name="home_section_trending_adaptations">Trending adaptations</string>
+    <string name="home_trending_adaptations_loading">Checking book adaptations…</string>
+    <string name="home_trending_adaptations_empty">No verified book adaptations to show right now.</string>
+    <string name="adaptation_based_on_format">Based on %1$s by %2$s.</string>
     <string name="home_section_recently_added">Recently added</string>
     <string name="home_section_recommended">Recommended for you</string>
     <string name="home_see_all">See all</string>
