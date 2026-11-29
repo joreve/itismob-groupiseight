@@ -99,6 +99,29 @@ public final class GoogleBooksClient {
         return new JSONObject().put("items", kept).toString();
     }
 
+    /**
+     * Editions of one book for Trending Adaptations verification: volumes whose title contains the given title
+     * and whose author matches. Returns raw candidates only; {@link AdaptationVerifier} decides which editions
+     * are trustworthy (title/author match, no study guides, valid dates). Same request code, API key handling
+     * and logging as {@link #search}.
+     */
+    static List<AdaptationVerifier.Volume> findEditions(String title, String author) throws Exception {
+        String q = "intitle:\"" + title.replace("\"", " ") + "\" inauthor:\"" + author.replace("\"", " ") + "\"";
+        String url = BASE + "?printType=books&maxResults=40&q=" + enc(q);
+        String key = BuildConfig.GOOGLE_BOOKS_API_KEY;
+        boolean hasKey = key != null && !key.isEmpty();
+        Log.d(TAG, "Request (adaptation check): GET " + url + " (api key: " + (hasKey ? "set" : "none") + ")");
+        try {
+            List<AdaptationVerifier.Volume> volumes =
+                    AdaptationVerifier.parseVolumes(fetch(hasKey ? url + "&key=" + enc(key) : url));
+            Log.d(TAG, "Adaptation check: " + volumes.size() + " volume(s) for \"" + title + "\" by " + author);
+            return volumes;
+        } catch (Exception e) {
+            Log.e(TAG, "Adaptation check failed for \"" + title + "\" by " + author + ": " + e, e);
+            throw e;
+        }
+    }
+
     /** Performs the GET. Package-private so it can be tested against a local server. */
     static String fetch(String urlString) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();

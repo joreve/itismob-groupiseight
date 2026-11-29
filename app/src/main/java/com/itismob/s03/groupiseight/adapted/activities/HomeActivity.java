@@ -57,8 +57,7 @@ public class HomeActivity extends AppCompatActivity {
         setupPopularSection(R.id.section_popular_music, R.id.list_popular_music,
                 R.string.home_section_popular_music, MediaCategory.MUSIC);
 
-        setupSection(R.id.section_trending_adaptations, R.id.list_trending_adaptations,
-                R.string.home_section_trending_adaptations, SampleMediaData.getTrendingAdaptations());
+        setupTrendingAdaptationsSection();
         setupRecentlyAddedSection();
 
         setupBottomNavigation();
@@ -73,16 +72,52 @@ public class HomeActivity extends AppCompatActivity {
         tile.setOnClickListener(v -> openExplore(category, false));
     }
 
-    /** One home section: a title with "See all" plus a horizontally scrolling row of media cards. */
-    private void setupSection(@IdRes int headerId, @IdRes int listId, @StringRes int titleRes,
-                              List<MediaItem> items) {
-        View header = findViewById(headerId);
-        ((TextView) header.findViewById(R.id.section_title)).setText(titleRes);
+    /**
+     * Trending adaptations: movies and TV shows verified as adaptations of a book (TMDB keyword + Novel credit,
+     * confirmed against Google Books). The header is always shown; below it is a short status message while
+     * verifying, then either the cards or an empty message. No sample data.
+     */
+    private void setupTrendingAdaptationsSection() {
+        View header = findViewById(R.id.section_trending_adaptations);
+        ((TextView) header.findViewById(R.id.section_title)).setText(R.string.home_section_trending_adaptations);
         header.findViewById(R.id.section_see_all).setOnClickListener(v -> openExplore(null, false));
 
-        RecyclerView list = findViewById(listId);
+        RecyclerView list = findViewById(R.id.list_trending_adaptations);
+        TextView status = findViewById(R.id.text_trending_adaptations_empty);
         list.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
-        list.setAdapter(new MediaAdapter(items, true));
+        MediaAdapter adapter = new MediaAdapter(new ArrayList<>(), true);
+        list.setAdapter(adapter);
+
+        MediaApiService.getTrendingAdaptations(getString(R.string.adaptation_based_on_format),
+                new MediaApiService.Callback() {
+                    @Override
+                    public void onSuccess(List<MediaItem> items) {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (items.isEmpty()) {
+                            showTrendingEmpty(list, status);
+                            return;
+                        }
+                        adapter.submitList(items);
+                        status.setVisibility(View.GONE);
+                        list.setVisibility(View.VISIBLE);
+                    }
+
+                    @Override
+                    public void onError(Exception error) {
+                        // Offline / missing key / providers down: nothing verified, so show the empty state.
+                        if (!isFinishing() && !isDestroyed()) {
+                            showTrendingEmpty(list, status);
+                        }
+                    }
+                });
+    }
+
+    private void showTrendingEmpty(RecyclerView list, TextView status) {
+        list.setVisibility(View.GONE);
+        status.setText(R.string.home_trending_adaptations_empty);
+        status.setVisibility(View.VISIBLE);
     }
 
     /** A popular-media row for one category. Stays hidden if the API fails or returns nothing. */

@@ -227,7 +227,18 @@
                 android:clipToPadding="false"
                 android:orientation="horizontal"
                 android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
+                android:paddingEnd="14dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/text_trending_adaptations_empty"
+                style="@style/TextAppearance.Adapted.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/screen_padding"
+                android:paddingTop="4dp"
+                android:paddingEnd="@dimen/screen_padding"
+                android:text="@string/home_trending_adaptations_loading" />
 
             <include
                 android:id="@+id/section_recently_added"

@@ -654,6 +654,102 @@ public final class MediaApiService {
         return f.format(new java.util.Date(utcMillis));
     }
 
+    // ------------------------------------------------------------------ Trending adaptations (Home)
+
+    private static final String TA = "TrendingAdapt";
+    private static final int ADAPT_MAX_RESULTS = 10;
+    private static final int ADAPT_MAX_CANDIDATES = 30;
+    private static final long ADAPT_BUDGET_MS = 45_000L;
+    private static final long ADAPT_CACHE_TTL_MS = 30 * 60 * 1000L;
+
+    /** Verified adaptations of this app session (memory only). Guarded by ADAPT_LOCK. */
+    private static final Object ADAPT_LOCK = new Object();
+    private static List<AdaptationVerifier.Verified> adaptCache;
+    private static long adaptCachedAtMs;
+
+    /**
+     * Movies and TV shows that are verified adaptations of a book, most popular (TMDB) first, max 10. Every
+     * item passed all of {@link AdaptationVerifier}'s checks (keyword 818, named Novel credit, Google Books
+     * book + author, book published before the adaptation). Never uses sample data: an empty success means
+     * nothing could be verified. Each item's adaptation note is noteFormat filled with (book title, author),
+     * e.g. "Based on %1$s by %2$s." Results are temporary: only registered in {@link ApiMediaCache}.
+     */
+    public static void getTrendingAdaptations(String noteFormat, Callback callback) {
+        List<Task> tasks = new ArrayList<>();
+        tasks.add(() -> trendingAdaptations(noteFormat));
+        runAll(tasks, callback);
+    }
+
+    private static List<MediaItem> trendingAdaptations(String noteFormat) throws Exception {
+        if (BuildConfig.TMDB_API_KEY.isEmpty()) {
+            throw new IllegalStateException("TMDB_API_KEY missing in local.properties");
+        }
+        List<AdaptationVerifier.Verified> verified = null;
+        synchronized (ADAPT_LOCK) {
+            if (adaptCache != null && System.currentTimeMillis() - adaptCachedAtMs < ADAPT_CACHE_TTL_MS) {
+                verified = adaptCache;
+                Log.d(TA, "Served " + verified.size() + " verified adaptation(s) from the session cache");
+            }
+        }
+        if (verified == null) {
+            AdaptationVerifier.Tmdb tmdb = new AdaptationVerifier.Tmdb() {
+                @Override
+                public String discover(boolean movie) throws Exception {
+                    return get(TMDB_BASE + "/discover/" + (movie ? "movie" : "tv")
+                            + "?api_key=" + BuildConfig.TMDB_API_KEY
+                            + "&include_adult=false&sort_by=popularity.desc&with_keywords="
+                            + AdaptationVerifier.KEYWORD_BASED_ON_NOVEL);
+                }
+
+                @Override
+                public String details(boolean movie, String tmdbId) throws Exception {
+                    // One request per title: details + credits (movie) / aggregate_credits (TV) + keywords.
+                    return get(TMDB_BASE + (movie ? "/movie/" : "/tv/") + tmdbId
+                            + "?api_key=" + BuildConfig.TMDB_API_KEY
+                            + "&append_to_response=" + (movie ? "credits" : "aggregate_credits") + ",keywords");
+                }
+            };
+            AdaptationVerifier.Outcome outcome = AdaptationVerifier.run(tmdb, GoogleBooksClient::findEditions,
+                    ADAPT_MAX_RESULTS, ADAPT_MAX_CANDIDATES, System.currentTimeMillis() + ADAPT_BUDGET_MS);
+            for (String line : outcome.log) {
+                Log.d(TA, line);
+            }
+            Log.d(TA, "Examined " + outcome.candidatesExamined + " candidate(s): " + outcome.verified.size()
+                    + " verified, " + outcome.transientErrors + " failed request(s)");
+            verified = outcome.verified;
+            if (outcome.transientErrors == 0) {
+                // Only clean runs are remembered, so a network / quota hiccup is retried on the next visit.
+                synchronized (ADAPT_LOCK) {
+                    adaptCache = verified;
+                    adaptCachedAtMs = System.currentTimeMillis();
+                }
+            }
+        }
+
+        List<MediaItem> out = new ArrayList<>();
+        for (AdaptationVerifier.Verified v : verified) {
+            AdaptationVerifier.Candidate c = v.candidate;
+            MediaCategory category = c.movie ? MediaCategory.MOVIE : MediaCategory.TV_SERIES;
+            int id = ApiMediaCache.idFor(category.name() + ":" + c.id);
+            String cover = c.posterPath.isEmpty() ? null : TMDB_IMAGE + c.posterPath;
+            // Director / creator stays pending (null) unless already fetched; MediaAdapter loads it lazily.
+            MediaItem item = new MediaItem(id, c.title, ApiMediaCache.getCreator(id), category, c.year,
+                    (float) (c.voteAverage / 2.0), null, null, adaptationNote(noteFormat, v), null, 0, cover);
+            ApiMediaCache.put(item);
+            out.add(item);
+        }
+        return out;
+    }
+
+    /** "Based on [book title] by [author]." from the string resource; plain fallback if the format is unusable. */
+    static String adaptationNote(String noteFormat, AdaptationVerifier.Verified v) {
+        try {
+            return String.format(Locale.getDefault(), noteFormat, v.bookTitle, v.bookAuthor);
+        } catch (RuntimeException e) { // null / malformed format string
+            return "Based on " + v.bookTitle + " by " + v.bookAuthor + ".";
+        }
+    }
+
     // ------------------------------------------------------------------ Apple chart: shared request
 
     private static final String AC = "AppleChart";
