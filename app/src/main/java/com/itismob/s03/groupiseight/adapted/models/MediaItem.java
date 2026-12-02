@@ -2,6 +2,7 @@ package com.itismob.s03.groupiseight.adapted.models;
 
 import android.content.Context;
 
+import com.itismob.s03.groupiseight.adapted.api.ApiMediaCache;
 import com.itismob.s03.groupiseight.adapted.helpers.RatingManager;
 
 public class MediaItem {
@@ -43,6 +44,15 @@ public class MediaItem {
     }
 
     public int getId() { return id; }
+
+    public String getMediaKey() {
+        String apiKey = ApiMediaCache.keyFor(id);
+        if (apiKey != null && !apiKey.isEmpty()) {
+            return apiKey;
+        }
+        return "SAMPLE:" + id;
+    }
+
     public String getTitle() { return title; }
     public String getCreator() { return creator == null ? "" : creator; }
     public boolean isCreatorPending() { return creator == null; }
@@ -53,7 +63,7 @@ public class MediaItem {
 
     public float getRating(Context context) {
         if (context != null) {
-            return new RatingManager(context).getAverageRating(id, rating);
+            return new RatingManager(context).getAverageRating(getMediaKey(), rating);
         }
         return rating;
     }

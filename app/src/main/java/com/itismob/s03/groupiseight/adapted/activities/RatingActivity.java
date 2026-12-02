@@ -8,6 +8,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.itismob.s03.groupiseight.adapted.R;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.RatingManager;
@@ -45,7 +46,7 @@ public class RatingActivity extends AppCompatActivity {
         String userEmail = authManager.getLoggedInEmail();
 
         if (item != null) {
-            float existingRating = ratingManager.getUserRating(userEmail, item.getId());
+            float existingRating = ratingManager.getUserRating(userEmail, item.getMediaKey());
             if (existingRating > 0) {
                 ratingBar.setRating(existingRating);
             }
@@ -56,10 +57,23 @@ public class RatingActivity extends AppCompatActivity {
             if (rating == 0.0f) {
                 Toast.makeText(this, "Please select a rating", Toast.LENGTH_SHORT).show();
             } else if (item != null) {
-                float newAvg = ratingManager.submitRating(userEmail, item.getId(), rating, item.getRating());
-                String msg = String.format(Locale.getDefault(), "Rating submitted! New average: %.1f ★", newAvg);
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
-                finish();
+                ratingManager.saveUserRating(userEmail, item.getMediaKey(), rating);
+
+                BackendApiService.submitRating(item.getMediaKey(), userEmail, rating, item.getRating(), new BackendApiService.RatingCallback() {
+                    @Override
+                    public void onSuccess(float newAverageRating) {
+                        ratingManager.cacheAverageRating(item.getMediaKey(), newAverageRating);
+                        String msg = String.format(Locale.getDefault(), "Rating submitted! New average: %.1f ★", newAverageRating);
+                        Toast.makeText(RatingActivity.this, msg, Toast.LENGTH_SHORT).show();
+                        finish();
+                    }
+
+                    @Override
+                    public void onError(String errorMessage) {
+                        Toast.makeText(RatingActivity.this, "Saved locally. Server error: " + errorMessage, Toast.LENGTH_SHORT).show();
+                        finish();
+                    }
+                });
             } else {
                 finish();
             }

@@ -10,9 +10,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.itismob.s03.groupiseight.adapted.R;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.CoverLoader;
+import com.itismob.s03.groupiseight.adapted.helpers.RatingManager;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
 
 import java.util.Locale;
@@ -83,6 +85,27 @@ public class MediaDetailsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         updateMetadataText();
+        fetchLiveRating();
+    }
+
+    private void fetchLiveRating() {
+        if (item != null) {
+            BackendApiService.getRatingSummary(item.getMediaKey(), item.getRating(), new BackendApiService.RatingSummaryCallback() {
+                @Override
+                public void onSuccess(float averageRating, int count) {
+                    new RatingManager(MediaDetailsActivity.this).cacheAverageRating(item.getMediaKey(), averageRating);
+                    TextView metadata = findViewById(R.id.details_metadata);
+                    if (metadata != null) {
+                        metadata.setText(item.getYear() + " • Rating: " + String.format(Locale.getDefault(), "%.1f", averageRating));
+                    }
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    updateMetadataText();
+                }
+            });
+        }
     }
 
     private void updateMetadataText() {

@@ -57,6 +57,16 @@ public class BackendApiService {
         void onError(String errorMessage);
     }
 
+    public interface RatingCallback {
+        void onSuccess(float newAverageRating);
+        void onError(String errorMessage);
+    }
+
+    public interface RatingSummaryCallback {
+        void onSuccess(float averageRating, int count);
+        void onError(String errorMessage);
+    }
+
     public static void getUserProfile(String email, ProfileCallback callback) {
         executor.execute(() -> {
             HttpURLConnection conn = null;
@@ -297,6 +307,79 @@ public class BackendApiService {
                 } else {
                     String err = readStream(conn.getErrorStream());
                     mainHandler.post(() -> callback.onError("Failed to post comment (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void submitRating(String mediaKey, String userEmail, float rating, float baseRating, RatingCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/ratings");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("mediaKey", mediaKey);
+                payload.put("userEmail", userEmail);
+                payload.put("rating", rating);
+                payload.put("baseRating", baseRating);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONObject json = new JSONObject(responseBody);
+                    float newAvg = (float) json.optDouble("averageRating", rating);
+                    mainHandler.post(() -> callback.onSuccess(newAvg));
+                } else {
+                    mainHandler.post(() -> callback.onError("Failed to submit rating (" + responseCode + "): " + responseBody));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void getRatingSummary(String mediaKey, float baseRating, RatingSummaryCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/ratings?mediaKey=" + URLEncoder.encode(mediaKey, "UTF-8") + "&baseRating=" + baseRating);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONObject json = new JSONObject(responseBody);
+                    float avg = (float) json.optDouble("averageRating", baseRating);
+                    int count = json.optInt("count", 0);
+                    mainHandler.post(() -> callback.onSuccess(avg, count));
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + ")"));
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
