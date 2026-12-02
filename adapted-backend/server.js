@@ -130,6 +130,110 @@ const updateBioHandler = async (req, res) => {
 app.put('/api/users/:email/bio', updateBioHandler);
 app.patch('/api/users/:email/bio', updateBioHandler);
 
+// --- Reviews Endpoints ---
+
+// Get reviews for a media item
+app.get('/api/reviews', async (req, res) => {
+  try {
+    const { mediaId } = req.query;
+    if (!mediaId) {
+      return res.status(400).json({ error: 'mediaId query parameter is required' });
+    }
+    const reviews = await Review.find({ mediaKey: String(mediaId) }).sort({ createdAt: -1 });
+    res.json(reviews);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post a new review
+app.post('/api/reviews', async (req, res) => {
+  try {
+    const { mediaId, userEmail, authorName, rating, reviewText } = req.body;
+    if (!mediaId || !userEmail) {
+      return res.status(400).json({ error: 'mediaId and userEmail are required' });
+    }
+
+    const review = await Review.create({
+      mediaKey: String(mediaId),
+      userEmail: userEmail.toLowerCase().trim(),
+      authorName: authorName || userEmail,
+      rating: rating || 5,
+      reviewText: reviewText || ''
+    });
+
+    res.status(201).json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Like / Unlike a review
+app.post('/api/reviews/:id/like', async (req, res) => {
+  try {
+    const { userEmail } = req.body;
+    const reviewId = req.params.id;
+    if (!userEmail) {
+      return res.status(400).json({ error: 'userEmail is required' });
+    }
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const index = review.likes.indexOf(email);
+    if (index > -1) {
+      review.likes.splice(index, 1);
+    } else {
+      review.likes.push(email);
+    }
+
+    await review.save();
+    res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Comments Endpoints ---
+
+// Get comments for a review
+app.get('/api/comments', async (req, res) => {
+  try {
+    const { reviewId } = req.query;
+    if (!reviewId) {
+      return res.status(400).json({ error: 'reviewId is required' });
+    }
+    const comments = await Comment.find({ reviewId }).sort({ createdAt: 1 });
+    res.json(comments);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post a new comment
+app.post('/api/comments', async (req, res) => {
+  try {
+    const { reviewId, userEmail, authorName, commentText } = req.body;
+    if (!reviewId || !userEmail || !commentText) {
+      return res.status(400).json({ error: 'reviewId, userEmail, and commentText are required' });
+    }
+
+    const comment = await Comment.create({
+      reviewId,
+      userEmail: userEmail.toLowerCase().trim(),
+      authorName: authorName || userEmail,
+      commentText
+    });
+
+    res.status(201).json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Connect to MongoDB Atlas and start server
 const PORT = process.env.PORT || 3000;
 mongoose

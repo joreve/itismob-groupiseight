@@ -26,6 +26,7 @@ import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.CommentAdapter;
 import com.itismob.s03.groupiseight.adapted.adapters.ComparisonAdapter;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
+import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.CommentModel;
 import com.itismob.s03.groupiseight.adapted.models.ComparisonModel;
@@ -104,6 +105,14 @@ public class ComparisonActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!new AuthManager(this).isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         WindowInsetsHelper.enableEdgeToEdge(this);
         setContentView(R.layout.activity_comparison);
         WindowInsetsHelper.applySystemBarPadding(findViewById(R.id.comparison_root), false);
@@ -277,7 +286,7 @@ public class ComparisonActivity extends AppCompatActivity {
         sourceTitleTxt.setText(sourceItem.getTitle());
         sourceCreatorTxt.setText(sourceItem.getCreator());
         sourceMetaTxt.setText(String.format(Locale.getDefault(), "%d • ★ %.1f",
-                sourceItem.getYear(), sourceItem.getRating()));
+                sourceItem.getYear(), sourceItem.getRating(this)));
 
         // Bind Target Card (Secondary)
         targetCoverImg.setImageResource(targetItem.getCoverResId());
@@ -286,7 +295,7 @@ public class ComparisonActivity extends AppCompatActivity {
         targetTitleTxt.setText(targetItem.getTitle());
         targetCreatorTxt.setText(targetItem.getCreator());
         targetMetaTxt.setText(String.format(Locale.getDefault(), "%d • ★ %.1f",
-                targetItem.getYear(), targetItem.getRating()));
+                targetItem.getYear(), targetItem.getRating(this)));
 
         // Load comparison model metrics
         currentComparison = ComparisonModel.getComparisonFor(currentSourceId, currentTargetId);

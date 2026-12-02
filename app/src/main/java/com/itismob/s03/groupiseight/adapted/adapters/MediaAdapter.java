@@ -7,11 +7,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.itismob.s03.groupiseight.adapted.R;
+import com.itismob.s03.groupiseight.adapted.activities.LoginActivity;
 import com.itismob.s03.groupiseight.adapted.activities.MediaDetailsActivity;
 import com.itismob.s03.groupiseight.adapted.api.MediaApiService;
+import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.CoverLoader;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
 import java.util.ArrayList;
@@ -101,9 +104,16 @@ public class MediaAdapter extends RecyclerView.Adapter<MediaAdapter.MediaViewHol
             categoryText.setText(context.getString(R.string.media_category_year_format,
                     context.getString(item.getCategory().getLabelResId()), item.getYear()));
             ratingText.setText(context.getString(R.string.media_rating_format,
-                    String.format(Locale.getDefault(), "%.1f", item.getRating())));
+                    String.format(Locale.getDefault(), "%.1f", item.getRating(context))));
 
             itemView.setOnClickListener(v -> {
+                AuthManager authManager = new AuthManager(context);
+                if (!authManager.isLoggedIn()) {
+                    Toast.makeText(context, "Please log in or register to view details", Toast.LENGTH_SHORT).show();
+                    Intent intent = new Intent(context, LoginActivity.class);
+                    context.startActivity(intent);
+                    return;
+                }
                 Intent intent = new Intent(context, MediaDetailsActivity.class);
                 intent.putExtra("extra_media_id", item.getId());
                 context.startActivity(intent);

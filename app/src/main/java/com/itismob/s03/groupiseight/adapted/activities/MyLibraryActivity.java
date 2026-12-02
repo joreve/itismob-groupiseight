@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -14,6 +15,7 @@ import com.google.android.material.chip.ChipGroup;
 import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.MediaAdapter;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
+import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.MediaCategory;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
@@ -53,6 +55,14 @@ public class MyLibraryActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!new AuthManager(this).isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         WindowInsetsHelper.enableEdgeToEdge(this);
         setContentView(R.layout.activity_my_library);
         WindowInsetsHelper.applySystemBarPadding(findViewById(R.id.library_root), false);
@@ -167,6 +177,14 @@ public class MyLibraryActivity extends AppCompatActivity {
             return droppedItems;
         }
         return allTrackedItems;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
     }
 
     private MediaCategory getSelectedCategory() {

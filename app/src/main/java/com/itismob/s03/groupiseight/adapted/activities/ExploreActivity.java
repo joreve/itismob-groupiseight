@@ -23,6 +23,7 @@ import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.MediaAdapter;
 import com.itismob.s03.groupiseight.adapted.api.MediaApiService;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
+import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.MediaSearchHelper;
 import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.MediaCategory;
@@ -65,6 +66,14 @@ public class ExploreActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!new AuthManager(this).isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         WindowInsetsHelper.enableEdgeToEdge(this);
         setContentView(R.layout.activity_explore);
         WindowInsetsHelper.applySystemBarPadding(findViewById(R.id.explore_root), false);
@@ -257,6 +266,14 @@ public class ExploreActivity extends AppCompatActivity {
                 return R.id.chip_music;
             default:
                 return R.id.chip_all;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
         }
     }
 

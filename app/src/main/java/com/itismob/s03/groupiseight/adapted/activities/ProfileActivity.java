@@ -50,6 +50,14 @@ public class ProfileActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!new AuthManager(this).isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         WindowInsetsHelper.enableEdgeToEdge(this);
         setContentView(R.layout.activity_profile);
         WindowInsetsHelper.applySystemBarPadding(findViewById(R.id.profile_root), false);

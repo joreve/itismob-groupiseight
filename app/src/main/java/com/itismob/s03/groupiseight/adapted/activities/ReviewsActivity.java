@@ -13,6 +13,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.ReviewAdapter;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
+import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
 import com.itismob.s03.groupiseight.adapted.models.ReviewModel;
 
@@ -36,6 +37,14 @@ public class ReviewsActivity extends AppCompatActivity implements ReviewAdapter.
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!new AuthManager(this).isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_reviews);
 
         mediaId = getIntent().getIntExtra(EXTRA_MEDIA_ID, -1);
