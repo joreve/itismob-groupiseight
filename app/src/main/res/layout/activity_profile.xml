@@ -78,13 +78,15 @@
                             android:text="@string/profile_default_email" />
 
                         <TextView
+                            android:id="@+id/profile_bio"
                             style="@style/TextAppearance.Adapted.Body"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="@string/profile_bio" />
+                            android:text="No Bio" />
 
                         <TextView
+                            android:id="@+id/profile_member_since"
                             style="@style/TextAppearance.Adapted.Secondary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -119,10 +121,11 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/profile_stat_tracked_count"
                             style="@style/TextAppearance.Adapted.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="13" />
+                            android:text="0" />
 
                         <TextView
                             style="@style/TextAppearance.Adapted.Secondary"
@@ -144,10 +147,11 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/profile_stat_reviews_count"
                             style="@style/TextAppearance.Adapted.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="5" />
+                            android:text="0" />
 
                         <TextView
                             style="@style/TextAppearance.Adapted.Secondary"
@@ -169,10 +173,11 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/profile_stat_comparisons_count"
                             style="@style/TextAppearance.Adapted.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="3" />
+                            android:text="0" />
 
                         <TextView
                             style="@style/TextAppearance.Adapted.Secondary"
@@ -194,10 +199,11 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/profile_stat_favorites_count"
                             style="@style/TextAppearance.Adapted.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="4" />
+                            android:text="0" />
 
                         <TextView
                             style="@style/TextAppearance.Adapted.Secondary"
@@ -227,6 +233,17 @@
                 android:orientation="horizontal"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp" />
+
+            <TextView
+                android:id="@+id/profile_favorites_empty"
+                style="@style/TextAppearance.Adapted.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:paddingStart="@dimen/screen_padding"
+                android:paddingEnd="@dimen/screen_padding"
+                android:text="No favorite adaptations yet."
+                android:visibility="gone" />
 
             <!-- Account Settings Card -->
             <com.google.android.material.card.MaterialCardView

@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
     birthday: { type: String, default: '' },
-    bio: { type: String, default: 'Avid reader, movie buff & music enthusiast' },
+    bio: { type: String, default: 'No Bio' },
     memberSince: { type: String, default: () => String(new Date().getFullYear()) }
   },
   { timestamps: true }

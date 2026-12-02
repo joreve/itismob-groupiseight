@@ -16,6 +16,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Log every incoming request so we can see Android hitting the server
+app.use((req, res, next) => {
+  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
+  next();
+});
+
 // Health check
 app.get('/', (req, res) => {
   res.json({ status: 'ok', message: 'Adapted API is running' });
@@ -103,8 +109,8 @@ app.get('/api/users/:email/profile', async (req, res) => {
   }
 });
 
-// Update user bio (Edit Profile)
-app.patch('/api/users/:email/bio', async (req, res) => {
+// Update user bio (supports both PUT and PATCH)
+const updateBioHandler = async (req, res) => {
   try {
     const email = req.params.email.toLowerCase().trim();
     const { bio } = req.body;
@@ -119,7 +125,10 @@ app.patch('/api/users/:email/bio', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+app.put('/api/users/:email/bio', updateBioHandler);
+app.patch('/api/users/:email/bio', updateBioHandler);
 
 // Connect to MongoDB Atlas and start server
 const PORT = process.env.PORT || 3000;
