@@ -1,5 +1,10 @@
 package com.itismob.s03.groupiseight.adapted.models;
 
+import android.content.Context;
+
+import com.itismob.s03.groupiseight.adapted.api.ApiMediaCache;
+import com.itismob.s03.groupiseight.adapted.helpers.RatingManager;
+
 public class MediaItem {
     private final int id;
     private final String title;
@@ -39,6 +44,15 @@ public class MediaItem {
     }
 
     public int getId() { return id; }
+
+    public String getMediaKey() {
+        String apiKey = ApiMediaCache.keyFor(id);
+        if (apiKey != null && !apiKey.isEmpty()) {
+            return apiKey;
+        }
+        return "SAMPLE:" + id;
+    }
+
     public String getTitle() { return title; }
     public String getCreator() { return creator == null ? "" : creator; }
     public boolean isCreatorPending() { return creator == null; }
@@ -46,6 +60,13 @@ public class MediaItem {
     public MediaCategory getCategory() { return category; }
     public int getYear() { return year; }
     public float getRating() { return rating; }
+
+    public float getRating(Context context) {
+        if (context != null) {
+            return new RatingManager(context).getAverageRating(getMediaKey(), rating);
+        }
+        return rating;
+    }
     public String getPublisher() { return publisher; }
     public String getAlbum() { return album; }
     public String getAdaptationNote() { return adaptationNote; }

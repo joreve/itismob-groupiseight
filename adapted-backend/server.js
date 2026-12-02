@@ -11,6 +11,7 @@ const LibraryItem = require('./models/LibraryItem');
 const Review = require('./models/Review');
 const Comment = require('./models/Comment');
 const ComparisonVote = require('./models/ComparisonVote');
+const Rating = require('./models/Rating');
 
 const app = express();
 app.use(cors());
@@ -129,6 +130,187 @@ const updateBioHandler = async (req, res) => {
 
 app.put('/api/users/:email/bio', updateBioHandler);
 app.patch('/api/users/:email/bio', updateBioHandler);
+
+// --- Reviews Endpoints ---
+
+// Get reviews for a media item
+app.get('/api/reviews', async (req, res) => {
+  try {
+    const { mediaId } = req.query;
+    if (!mediaId) {
+      return res.status(400).json({ error: 'mediaId query parameter is required' });
+    }
+    const reviews = await Review.find({ mediaKey: String(mediaId) }).sort({ createdAt: -1 });
+    res.json(reviews);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post a new review
+app.post('/api/reviews', async (req, res) => {
+  try {
+    const { mediaId, userEmail, authorName, rating, reviewText } = req.body;
+    if (!mediaId || !userEmail) {
+      return res.status(400).json({ error: 'mediaId and userEmail are required' });
+    }
+
+    const review = await Review.create({
+      mediaKey: String(mediaId),
+      userEmail: userEmail.toLowerCase().trim(),
+      authorName: authorName || userEmail,
+      rating: rating || 5,
+      reviewText: reviewText || ''
+    });
+
+    res.status(201).json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Like / Unlike a review
+app.post('/api/reviews/:id/like', async (req, res) => {
+  try {
+    const { userEmail } = req.body;
+    const reviewId = req.params.id;
+    if (!userEmail) {
+      return res.status(400).json({ error: 'userEmail is required' });
+    }
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const index = review.likes.indexOf(email);
+    if (index > -1) {
+      review.likes.splice(index, 1);
+    } else {
+      review.likes.push(email);
+    }
+
+    await review.save();
+    res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Comments Endpoints ---
+
+// Get comments for a review
+app.get('/api/comments', async (req, res) => {
+  try {
+    const { reviewId } = req.query;
+    if (!reviewId) {
+      return res.status(400).json({ error: 'reviewId is required' });
+    }
+    const comments = await Comment.find({ reviewId }).sort({ createdAt: 1 });
+    res.json(comments);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post a new comment
+app.post('/api/comments', async (req, res) => {
+  try {
+    const { reviewId, userEmail, authorName, commentText } = req.body;
+    if (!reviewId || !userEmail || !commentText) {
+      return res.status(400).json({ error: 'reviewId, userEmail, and commentText are required' });
+    }
+
+    const comment = await Comment.create({
+      reviewId,
+      userEmail: userEmail.toLowerCase().trim(),
+      authorName: authorName || userEmail,
+      commentText
+    });
+
+    res.status(201).json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Ratings Endpoints ---
+
+// Get average rating and count for a media item
+app.get('/api/ratings', async (req, res) => {
+  try {
+    const { mediaKey: qKey, mediaId: qId, baseRating } = req.query;
+    const mediaKey = qKey || (qId ? String(qId) : null);
+    if (!mediaKey) {
+      return res.status(400).json({ error: 'mediaKey or mediaId query parameter is required' });
+    }
+    const ratings = await Rating.find({ mediaKey });
+
+    const base = (baseRating !== undefined && baseRating !== null && parseFloat(baseRating) > 0) ? parseFloat(baseRating) : 0.0;
+
+    if (ratings.length === 0) {
+      return res.json({
+        mediaKey,
+        averageRating: base,
+        count: 0,
+        ratings: []
+      });
+    }
+
+    let sum = 0;
+    ratings.forEach(r => {
+      sum += r.rating;
+    });
+    const count = ratings.length;
+    const averageRating = Math.round((sum / count) * 10) / 10;
+
+    res.json({
+      mediaKey,
+      averageRating,
+      count,
+      ratings
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post or update a rating
+app.post('/api/ratings', async (req, res) => {
+  try {
+    const { mediaKey: bKey, mediaId: bId, userEmail, rating, baseRating } = req.body;
+    const mediaKey = bKey || (bId ? String(bId) : null);
+    if (!mediaKey || !userEmail || rating === undefined) {
+      return res.status(400).json({ error: 'mediaKey/mediaId, userEmail, and rating are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+
+    await Rating.findOneAndUpdate(
+      { mediaKey, userEmail: email },
+      { rating: Number(rating) },
+      { new: true, upsert: true }
+    );
+
+    const ratings = await Rating.find({ mediaKey });
+    let sum = 0;
+    ratings.forEach(r => {
+      sum += r.rating;
+    });
+    const count = ratings.length;
+    const averageRating = count > 0 ? Math.round((sum / count) * 10) / 10 : (baseRating ? parseFloat(baseRating) : Number(rating));
+
+    res.status(201).json({
+      success: true,
+      mediaKey,
+      averageRating,
+      count
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Connect to MongoDB Atlas and start server
 const PORT = process.env.PORT || 3000;

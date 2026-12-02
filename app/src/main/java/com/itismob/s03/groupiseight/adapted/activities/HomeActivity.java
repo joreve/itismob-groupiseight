@@ -3,8 +3,10 @@ package com.itismob.s03.groupiseight.adapted.activities;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.DrawableRes;
 import androidx.annotation.IdRes;
@@ -28,6 +30,9 @@ import java.util.List;
 
 public class HomeActivity extends AppCompatActivity {
 
+    private AuthManager authManager;
+    private final List<MediaAdapter> sectionAdapters = new ArrayList<>();
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -35,7 +40,9 @@ public class HomeActivity extends AppCompatActivity {
         setContentView(R.layout.activity_home);
         WindowInsetsHelper.applySystemBarPadding(findViewById(R.id.home_root), false);
 
-        findViewById(R.id.home_logout_button).setOnClickListener(v -> logout());
+        authManager = new AuthManager(this);
+
+        updateHeaderAuthButton();
         findViewById(R.id.home_search_bar).setOnClickListener(v -> openExplore(null, true));
 
         setupCategoryTile(R.id.tile_books, R.drawable.ic_category_book,
@@ -86,6 +93,7 @@ public class HomeActivity extends AppCompatActivity {
         TextView status = findViewById(R.id.text_trending_adaptations_empty);
         list.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
         MediaAdapter adapter = new MediaAdapter(new ArrayList<>(), true);
+        sectionAdapters.add(adapter);
         list.setAdapter(adapter);
 
         MediaApiService.getTrendingAdaptations(getString(R.string.adaptation_based_on_format),
@@ -130,6 +138,7 @@ public class HomeActivity extends AppCompatActivity {
         RecyclerView list = findViewById(listId);
         list.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
         MediaAdapter adapter = new MediaAdapter(new ArrayList<>(), true);
+        sectionAdapters.add(adapter);
         list.setAdapter(adapter);
 
         MediaApiService.getPopular(category, new MediaApiService.Callback() {
@@ -169,6 +178,7 @@ public class HomeActivity extends AppCompatActivity {
         RecyclerView list = findViewById(R.id.list_recently_added);
         list.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
         MediaAdapter adapter = new MediaAdapter(new ArrayList<>(), true);
+        sectionAdapters.add(adapter);
         list.setAdapter(adapter);
 
         MediaApiService.getRecentlyAdded(new MediaApiService.Callback() {
@@ -208,6 +218,45 @@ public class HomeActivity extends AppCompatActivity {
         list.setVisibility(View.VISIBLE);
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateHeaderAuthButton();
+        for (MediaAdapter adapter : sectionAdapters) {
+            if (adapter != null) {
+                adapter.notifyDataSetChanged();
+            }
+        }
+    }
+
+    private void updateHeaderAuthButton() {
+        ImageButton authButton = findViewById(R.id.home_logout_button);
+        if (authButton != null) {
+            if (authManager.isLoggedIn()) {
+                authButton.setImageResource(R.drawable.ic_logout);
+                authButton.setContentDescription(getString(R.string.home_logout));
+                authButton.setOnClickListener(v -> logout());
+            } else {
+                authButton.setImageResource(R.drawable.ic_nav_profile);
+                authButton.setContentDescription(getString(R.string.login_button));
+                authButton.setOnClickListener(v -> {
+                    Intent intent = new Intent(this, LoginActivity.class);
+                    startActivity(intent);
+                });
+            }
+        }
+    }
+
+    private boolean requireAuth() {
+        if (!authManager.isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            Intent intent = new Intent(this, LoginActivity.class);
+            startActivity(intent);
+            return false;
+        }
+        return true;
+    }
+
     private void setupBottomNavigation() {
         BottomNavigationView bottomNav = findViewById(R.id.bottom_navigation);
         bottomNav.setSelectedItemId(R.id.nav_home);
@@ -234,6 +283,9 @@ public class HomeActivity extends AppCompatActivity {
      * @param focusSearch true to put the cursor in the search field straight away
      */
     private void openExplore(MediaCategory category, boolean focusSearch) {
+        if (!requireAuth()) {
+            return;
+        }
         Intent intent = new Intent(this, ExploreActivity.class);
         if (category != null) {
             intent.putExtra(ExploreActivity.EXTRA_CATEGORY, category.name());
@@ -243,11 +295,17 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void openMyLibrary() {
+        if (!requireAuth()) {
+            return;
+        }
         Intent intent = new Intent(this, MyLibraryActivity.class);
         startActivity(intent);
     }
 
     private void openProfile() {
+        if (!requireAuth()) {
+            return;
+        }
         Intent intent = new Intent(this, ProfileActivity.class);
         startActivity(intent);
     }

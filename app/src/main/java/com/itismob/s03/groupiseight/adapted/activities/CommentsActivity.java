@@ -1,5 +1,6 @@
 package com.itismob.s03.groupiseight.adapted.activities;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
@@ -41,6 +42,16 @@ public class CommentsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        authManager = new AuthManager(this);
+
+        if (!authManager.isLoggedIn()) {
+            Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_comments);
 
         reviewId = getIntent().getIntExtra(EXTRA_REVIEW_ID, -1);
