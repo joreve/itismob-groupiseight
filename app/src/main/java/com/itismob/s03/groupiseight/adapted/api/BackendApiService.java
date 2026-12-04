@@ -67,6 +67,16 @@ public class BackendApiService {
         void onError(String errorMessage);
     }
 
+    public interface LibraryCallback {
+        void onSuccess(JSONArray itemsJson);
+        void onError(String errorMessage);
+    }
+
+    public interface SingleLibraryItemCallback {
+        void onSuccess(JSONObject itemJson); // null if not found
+        void onError(String errorMessage);
+    }
+
     public static void getUserProfile(String email, ProfileCallback callback) {
         executor.execute(() -> {
             HttpURLConnection conn = null;
@@ -380,6 +390,152 @@ public class BackendApiService {
                     mainHandler.post(() -> callback.onSuccess(avg, count));
                 } else {
                     mainHandler.post(() -> callback.onError("Server error (" + responseCode + ")"));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void getLibraryItems(String userEmail, LibraryCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String encodedEmail = URLEncoder.encode(userEmail.trim().toLowerCase(), "UTF-8");
+                URL url = new URL(BASE_URL + "/library?userEmail=" + encodedEmail);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONArray json = new JSONArray(responseBody);
+                    mainHandler.post(() -> callback.onSuccess(json));
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + "): " + responseBody));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void getLibraryItem(String userEmail, String mediaKey, SingleLibraryItemCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String encodedEmail = URLEncoder.encode(userEmail.trim().toLowerCase(), "UTF-8");
+                String encodedKey = URLEncoder.encode(mediaKey, "UTF-8");
+                URL url = new URL(BASE_URL + "/library?userEmail=" + encodedEmail + "&mediaKey=" + encodedKey);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    if (responseBody.trim().isEmpty() || responseBody.trim().equals("null")) {
+                        mainHandler.post(() -> callback.onSuccess(null));
+                    } else {
+                        JSONObject json = new JSONObject(responseBody);
+                        mainHandler.post(() -> callback.onSuccess(json));
+                    }
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + "): " + responseBody));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void updateLibraryItem(
+            String userEmail,
+            String mediaKey,
+            String title,
+            String creator,
+            String category,
+            String year,
+            String coverUrl,
+            int coverResId,
+            String status,
+            boolean isFavorite,
+            SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/library");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("userEmail", userEmail.trim().toLowerCase());
+                payload.put("mediaKey", mediaKey);
+                payload.put("title", title);
+                payload.put("creator", creator != null ? creator : "");
+                payload.put("category", category != null ? category : "");
+                payload.put("year", year != null ? year : "");
+                payload.put("coverUrl", coverUrl != null ? coverUrl : "");
+                payload.put("coverResId", coverResId);
+                payload.put("status", status);
+                payload.put("isFavorite", isFavorite);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to update library (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void removeLibraryItem(String userEmail, String mediaKey, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String encodedEmail = URLEncoder.encode(userEmail.trim().toLowerCase(), "UTF-8");
+                String encodedKey = URLEncoder.encode(mediaKey, "UTF-8");
+                URL url = new URL(BASE_URL + "/library?userEmail=" + encodedEmail + "&mediaKey=" + encodedKey);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("DELETE");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to remove item (" + responseCode + "): " + err));
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));

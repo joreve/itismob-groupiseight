@@ -119,7 +119,7 @@ const updateBioHandler = async (req, res) => {
     const user = await User.findOneAndUpdate(
       { email },
       { bio: bio || '' },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     res.json({ email: user.email, bio: user.bio });
@@ -290,7 +290,7 @@ app.post('/api/ratings', async (req, res) => {
     await Rating.findOneAndUpdate(
       { mediaKey, userEmail: email },
       { rating: Number(rating) },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     const ratings = await Rating.find({ mediaKey });
@@ -307,6 +307,104 @@ app.post('/api/ratings', async (req, res) => {
       averageRating,
       count
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Library Endpoints ---
+
+// Get library items for a user (or a single item if mediaKey is provided)
+app.get('/api/library', async (req, res) => {
+  try {
+    const { userEmail, status, category, mediaKey } = req.query;
+    if (!userEmail) {
+      return res.status(400).json({ error: 'userEmail query parameter is required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const query = { userEmail: email };
+
+    if (mediaKey) {
+      query.mediaKey = mediaKey;
+      const item = await LibraryItem.findOne(query);
+      return res.json(item || null);
+    }
+
+    if (status && status !== 'All') {
+      query.status = status;
+    }
+    if (category && category !== 'All') {
+      query.category = category;
+    }
+
+    const items = await LibraryItem.find(query).sort({ updatedAt: -1 });
+    res.json(items);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Add or update (upsert) a library item
+app.post('/api/library', async (req, res) => {
+  try {
+    const {
+      userEmail,
+      mediaKey,
+      title,
+      creator,
+      category,
+      year,
+      coverUrl,
+      coverResId,
+      status,
+      isFavorite
+    } = req.body;
+
+    if (!userEmail || !mediaKey || !title) {
+      return res.status(400).json({ error: 'userEmail, mediaKey, and title are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const updateData = {
+      title,
+      creator: creator || '',
+      category: category || '',
+      year: year || '',
+      coverUrl: coverUrl || '',
+      coverResId: coverResId || 0
+    };
+
+    if (status !== undefined) {
+      updateData.status = status;
+    }
+    if (isFavorite !== undefined) {
+      updateData.isFavorite = Boolean(isFavorite);
+    }
+
+    const item = await LibraryItem.findOneAndUpdate(
+      { userEmail: email, mediaKey },
+      updateData,
+      { returnDocument: 'after', upsert: true }
+    );
+
+    res.status(200).json(item);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a library item
+app.delete('/api/library', async (req, res) => {
+  try {
+    const { userEmail, mediaKey } = req.query;
+    if (!userEmail || !mediaKey) {
+      return res.status(400).json({ error: 'userEmail and mediaKey query parameters are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    await LibraryItem.deleteOne({ userEmail: email, mediaKey });
+    res.json({ success: true, message: 'Item removed from library' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

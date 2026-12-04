@@ -15,7 +15,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.MediaAdapter;
+import com.itismob.s03.groupiseight.adapted.api.ApiMediaCache;
 import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
+import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.MediaCategory;
@@ -139,28 +141,10 @@ public class ProfileActivity extends AppCompatActivity {
                 JSONObject obj = favoritesJson.optJSONObject(i);
                 if (obj == null) continue;
 
-                String title = obj.optString("title", "Untitled");
-                String creator = obj.optString("creator", "");
-                MediaCategory category = parseCategory(obj.optString("category", ""));
-                int year = parseYear(obj.optString("year", "0"));
-                int coverResId = obj.optInt("coverResId", 0);
-                String coverUrl = obj.optString("coverUrl", "");
-                if (coverUrl.isEmpty()) coverUrl = null;
-
-                favoriteMedia.add(new MediaItem(
-                        i + 1,
-                        title,
-                        creator,
-                        category,
-                        year,
-                        0f,
-                        "",
-                        "",
-                        "",
-                        null,
-                        coverResId,
-                        coverUrl
-                ));
+                MediaItem item = createMediaItemFromLibraryJson(obj, i + 1);
+                if (item != null) {
+                    favoriteMedia.add(item);
+                }
             }
         }
 
@@ -172,6 +156,55 @@ public class ProfileActivity extends AppCompatActivity {
             favoritesEmptyText.setVisibility(View.GONE);
             favoritesRecyclerView.setAdapter(new MediaAdapter(favoriteMedia, true));
         }
+    }
+
+    private MediaItem createMediaItemFromLibraryJson(JSONObject obj, int fallbackIndex) {
+        if (obj == null) return null;
+
+        String mediaKey = obj.optString("mediaKey", "");
+        String title = obj.optString("title", "Untitled");
+        String creator = obj.optString("creator", "");
+        String categoryStr = obj.optString("category", "");
+        String yearStr = obj.optString("year", "0");
+        String coverUrl = obj.optString("coverUrl", "");
+        int coverResId = obj.optInt("coverResId", 0);
+
+        // Resolve sample items if mediaKey is a sample key (e.g. "SAMPLE:2")
+        if (mediaKey.startsWith("SAMPLE:")) {
+            try {
+                int sampleId = Integer.parseInt(mediaKey.substring("SAMPLE:".length()));
+                MediaItem sampleItem = SampleMediaData.getMediaById(sampleId);
+                if (sampleItem != null) {
+                    return sampleItem;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        MediaCategory category = parseCategory(categoryStr);
+        int year = parseYear(yearStr);
+
+        String effectiveKey = mediaKey.isEmpty() ? ("FAVORITE:" + fallbackIndex) : mediaKey;
+        int id = ApiMediaCache.idFor(effectiveKey);
+
+        MediaItem item = new MediaItem(
+                id,
+                title,
+                creator,
+                category,
+                year,
+                0f,
+                "",
+                "",
+                "",
+                null,
+                coverResId,
+                coverUrl.isEmpty() ? null : coverUrl
+        );
+
+        // Register in ApiMediaCache so SampleMediaData.getMediaById(id) resolves this item
+        ApiMediaCache.put(item);
+        return item;
     }
 
     private MediaCategory parseCategory(String raw) {
