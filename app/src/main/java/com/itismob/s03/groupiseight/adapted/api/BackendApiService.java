@@ -21,7 +21,7 @@ public class BackendApiService {
 
     // 10.0.2.2 maps to your PC's localhost when using the Android Emulator.
     // Replace with your deployed Render/Railway URL later (or your PC's Wi-Fi IP for a physical phone).
-    private static final String BASE_URL = "http://10.0.2.2:3000/api";
+    private static final String BASE_URL = "http://127.0.0.1:3000/api";
 
     private static final ExecutorService executor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
