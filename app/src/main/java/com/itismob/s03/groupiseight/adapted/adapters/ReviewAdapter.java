@@ -17,21 +17,32 @@ import java.util.Locale;
 
 /**
  * Adapter for Module H: Reviews and Community Interaction.
- * Renders review cards, handles liking reviews, and navigating to comments.
+ * Renders review cards, handles liking reviews, navigating to comments, and editing reviews.
  */
 public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewViewHolder> {
 
     public interface OnReviewActionListener {
         void onLikeClick(ReviewModel review, int position);
         void onCommentClick(ReviewModel review);
+        void onEditReviewClick(ReviewModel review, int position);
     }
 
     private final List<ReviewModel> reviews;
+    private String currentEmail;
     private final OnReviewActionListener listener;
 
     public ReviewAdapter(List<ReviewModel> reviews, OnReviewActionListener listener) {
+        this(reviews, null, listener);
+    }
+
+    public ReviewAdapter(List<ReviewModel> reviews, String currentEmail, OnReviewActionListener listener) {
         this.reviews = reviews;
+        this.currentEmail = currentEmail != null ? currentEmail.trim().toLowerCase() : "";
         this.listener = listener;
+    }
+
+    public void setCurrentEmail(String currentEmail) {
+        this.currentEmail = currentEmail != null ? currentEmail.trim().toLowerCase() : "";
     }
 
     @NonNull
@@ -49,8 +60,12 @@ public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewView
         holder.tvDate.setText(review.getDateString());
         holder.tvRating.setText(String.format(Locale.ROOT, "★ %.1f", review.getRating()));
         holder.tvReviewText.setText(review.getReviewText());
-        holder.tvLikeCount.setText(String.valueOf(review.getLikeCount()));
-        holder.tvCommentCount.setText(String.valueOf(review.getCommentCount()));
+
+        int likes = review.getLikeCount();
+        holder.tvLikeCount.setText(likes > 0 ? (likes + (likes == 1 ? " Like" : " Likes")) : "Like");
+
+        int comments = review.getCommentCount();
+        holder.tvCommentCount.setText(comments > 0 ? (comments + (comments == 1 ? " Comment" : " Comments")) : "Comment");
 
         int primaryColor = holder.tvRating.getCurrentTextColor();
         int defaultColor = holder.tvDate.getCurrentTextColor();
@@ -61,6 +76,43 @@ public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewView
         } else {
             holder.imgLikeIcon.setImageTintList(ColorStateList.valueOf(defaultColor));
             holder.tvLikeCount.setTextColor(defaultColor);
+        }
+
+        String reviewUser = review.getUserEmail() != null ? review.getUserEmail().trim().toLowerCase() : "";
+        String reviewAuthor = review.getAuthorName() != null ? review.getAuthorName().trim().toLowerCase() : "";
+        String normActiveEmail = currentEmail != null ? currentEmail.trim().toLowerCase() : "";
+
+        boolean isOwner = !normActiveEmail.isEmpty() && (normActiveEmail.equals(reviewUser) || normActiveEmail.equals(reviewAuthor));
+
+        if (holder.btnEditReview != null) {
+            if (isOwner) {
+                holder.btnEditReview.setVisibility(View.VISIBLE);
+                holder.btnEditReview.setOnClickListener(v -> {
+                    if (listener != null) {
+                        int pos = holder.getBindingAdapterPosition();
+                        if (pos != RecyclerView.NO_POSITION) {
+                            listener.onEditReviewClick(review, pos);
+                        }
+                    }
+                });
+            } else {
+                holder.btnEditReview.setVisibility(View.GONE);
+            }
+        }
+
+        if (isOwner) {
+            holder.itemView.setOnLongClickListener(v -> {
+                if (listener != null) {
+                    int pos = holder.getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION) {
+                        listener.onEditReviewClick(review, pos);
+                        return true;
+                    }
+                }
+                return false;
+            });
+        } else {
+            holder.itemView.setOnLongClickListener(null);
         }
 
         holder.btnLike.setOnClickListener(v -> {
@@ -94,6 +146,7 @@ public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewView
         final ImageView imgLikeIcon;
         final View btnLike;
         final View btnComments;
+        final View btnEditReview;
 
         ReviewViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -106,6 +159,7 @@ public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewView
             imgLikeIcon = itemView.findViewById(R.id.img_like_icon);
             btnLike = itemView.findViewById(R.id.btn_like_review);
             btnComments = itemView.findViewById(R.id.btn_view_comments);
+            btnEditReview = itemView.findViewById(R.id.btn_edit_review);
         }
     }
 }

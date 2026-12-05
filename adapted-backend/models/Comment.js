@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const commentSchema = new mongoose.Schema(
   {
-    reviewId: { type: mongoose.Schema.Types.ObjectId, ref: 'Review', default: null },
+    reviewId: { type: String, default: null, index: true },
     pairKey: { type: String, default: null, index: true }, // for ComparisonActivity discussions
     userEmail: { type: String, required: true, lowercase: true },
     authorName: { type: String, default: '' },

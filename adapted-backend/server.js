@@ -119,7 +119,7 @@ const updateBioHandler = async (req, res) => {
     const user = await User.findOneAndUpdate(
       { email },
       { bio: bio || '' },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     res.json({ email: user.email, bio: user.bio });
@@ -147,7 +147,7 @@ app.get('/api/reviews', async (req, res) => {
   }
 });
 
-// Post a new review
+// Post or update (upsert) a review
 app.post('/api/reviews', async (req, res) => {
   try {
     const { mediaId, userEmail, authorName, rating, reviewText } = req.body;
@@ -155,13 +155,18 @@ app.post('/api/reviews', async (req, res) => {
       return res.status(400).json({ error: 'mediaId and userEmail are required' });
     }
 
-    const review = await Review.create({
-      mediaKey: String(mediaId),
-      userEmail: userEmail.toLowerCase().trim(),
-      authorName: authorName || userEmail,
-      rating: rating || 5,
-      reviewText: reviewText || ''
-    });
+    const email = userEmail.toLowerCase().trim();
+    const mediaKey = String(mediaId);
+
+    const review = await Review.findOneAndUpdate(
+      { mediaKey, userEmail: email },
+      {
+        authorName: authorName || email,
+        rating: rating || 5,
+        reviewText: reviewText || ''
+      },
+      { returnDocument: 'after', upsert: true }
+    );
 
     res.status(201).json(review);
   } catch (err) {
@@ -193,6 +198,57 @@ app.post('/api/reviews/:id/like', async (req, res) => {
 
     await review.save();
     res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update a review
+app.put('/api/reviews/:id', async (req, res) => {
+  try {
+    const { rating, reviewText, userEmail } = req.body;
+    const reviewId = req.params.id;
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    if (userEmail && review.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to edit this review' });
+    }
+
+    if (rating !== undefined) {
+      review.rating = Number(rating);
+    }
+    if (reviewText !== undefined) {
+      review.reviewText = reviewText;
+    }
+
+    await review.save();
+    res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a review
+app.delete('/api/reviews/:id', async (req, res) => {
+  try {
+    const { userEmail } = req.query;
+    const reviewId = req.params.id;
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    if (userEmail && review.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to delete this review' });
+    }
+
+    await Review.deleteOne({ _id: reviewId });
+    res.json({ success: true, message: 'Review deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -344,6 +400,62 @@ app.post('/api/comparisonvotes', async (req, res) => {
   }
 });
 
+// Update a comment
+app.put('/api/comments/:id', async (req, res) => {
+  try {
+    const { commentText, userEmail } = req.body;
+    const commentId = req.params.id;
+    if (!commentText) {
+      return res.status(400).json({ error: 'commentText is required' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const comment = await Comment.findById(commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    if (userEmail && comment.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to edit this comment' });
+    }
+
+    comment.commentText = commentText;
+    await comment.save();
+    res.json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a comment
+app.delete('/api/comments/:id', async (req, res) => {
+  try {
+    const { userEmail } = req.query;
+    const commentId = req.params.id;
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const comment = await Comment.findById(commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    if (userEmail && comment.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to delete this comment' });
+    }
+
+    await Comment.deleteOne({ _id: commentId });
+    res.json({ success: true, message: 'Comment deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- Ratings Endpoints ---
 
 // Get average rating and count for a media item
@@ -399,7 +511,7 @@ app.post('/api/ratings', async (req, res) => {
     await Rating.findOneAndUpdate(
       { mediaKey, userEmail: email },
       { rating: Number(rating) },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     const ratings = await Rating.find({ mediaKey });
@@ -416,6 +528,104 @@ app.post('/api/ratings', async (req, res) => {
       averageRating,
       count
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Library Endpoints ---
+
+// Get library items for a user (or a single item if mediaKey is provided)
+app.get('/api/library', async (req, res) => {
+  try {
+    const { userEmail, status, category, mediaKey } = req.query;
+    if (!userEmail) {
+      return res.status(400).json({ error: 'userEmail query parameter is required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const query = { userEmail: email };
+
+    if (mediaKey) {
+      query.mediaKey = mediaKey;
+      const item = await LibraryItem.findOne(query);
+      return res.json(item || null);
+    }
+
+    if (status && status !== 'All') {
+      query.status = status;
+    }
+    if (category && category !== 'All') {
+      query.category = category;
+    }
+
+    const items = await LibraryItem.find(query).sort({ updatedAt: -1 });
+    res.json(items);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Add or update (upsert) a library item
+app.post('/api/library', async (req, res) => {
+  try {
+    const {
+      userEmail,
+      mediaKey,
+      title,
+      creator,
+      category,
+      year,
+      coverUrl,
+      coverResId,
+      status,
+      isFavorite
+    } = req.body;
+
+    if (!userEmail || !mediaKey || !title) {
+      return res.status(400).json({ error: 'userEmail, mediaKey, and title are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const updateData = {
+      title,
+      creator: creator || '',
+      category: category || '',
+      year: year || '',
+      coverUrl: coverUrl || '',
+      coverResId: coverResId || 0
+    };
+
+    if (status !== undefined) {
+      updateData.status = status;
+    }
+    if (isFavorite !== undefined) {
+      updateData.isFavorite = Boolean(isFavorite);
+    }
+
+    const item = await LibraryItem.findOneAndUpdate(
+      { userEmail: email, mediaKey },
+      updateData,
+      { returnDocument: 'after', upsert: true }
+    );
+
+    res.status(200).json(item);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a library item
+app.delete('/api/library', async (req, res) => {
+  try {
+    const { userEmail, mediaKey } = req.query;
+    if (!userEmail || !mediaKey) {
+      return res.status(400).json({ error: 'userEmail and mediaKey query parameters are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    await LibraryItem.deleteOne({ userEmail: email, mediaKey });
+    res.json({ success: true, message: 'Item removed from library' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

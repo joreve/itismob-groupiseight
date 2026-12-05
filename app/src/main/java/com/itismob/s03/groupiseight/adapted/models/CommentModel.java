@@ -8,6 +8,8 @@ import com.itismob.s03.groupiseight.adapted.R;
  */
 public class CommentModel {
     private final int id;
+    private String mongoId;
+    private final String userEmail;
     private final int reviewId;
     private final String authorName;
     private final String timestamp;
@@ -16,21 +18,22 @@ public class CommentModel {
     private final String pairKey;
     private int likesCount;
     private boolean isLiked;
-    private String mongoId;
 
     // Module H constructor
     public CommentModel(int id, int reviewId, String authorName, String commentText, String timestamp) {
-        this(id, reviewId, authorName, timestamp, commentText, R.drawable.ic_person_avatar, null, 0);
+        this(id, null, authorName, reviewId, authorName, timestamp, commentText, R.drawable.ic_person_avatar, null, 0);
     }
 
     // Module G constructor
     public CommentModel(int id, String authorName, String timestamp, String commentText, int avatarResId, String pairKey, int likesCount) {
-        this(id, -1, authorName, timestamp, commentText, avatarResId, pairKey, likesCount);
+        this(id, null, authorName, -1, authorName, timestamp, commentText, avatarResId, pairKey, likesCount);
     }
 
     // Master constructor
-    public CommentModel(int id, int reviewId, String authorName, String timestamp, String commentText, int avatarResId, String pairKey, int likesCount) {
+    public CommentModel(int id, String mongoId, String userEmail, int reviewId, String authorName, String timestamp, String commentText, int avatarResId, String pairKey, int likesCount) {
         this.id = id;
+        this.mongoId = mongoId;
+        this.userEmail = userEmail;
         this.reviewId = reviewId;
         this.authorName = authorName;
         this.timestamp = timestamp;
@@ -40,7 +43,11 @@ public class CommentModel {
         this.likesCount = likesCount;
         this.isLiked = false;
     }
-    
+
+    public int getId() {
+        return id;
+    }
+
     public String getMongoId() {
         return mongoId;
     }
@@ -49,8 +56,8 @@ public class CommentModel {
         this.mongoId = mongoId;
     }
 
-    public int getId() {
-        return id;
+    public String getUserEmail() {
+        return userEmail;
     }
 
     public int getReviewId() {

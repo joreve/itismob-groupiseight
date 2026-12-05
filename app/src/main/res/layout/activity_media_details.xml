@@ -61,6 +61,105 @@
                 android:layout_marginTop="24dp"
                 android:text="Rate this Media" />
 
+            <!-- Library Status & Favorite Control Card -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.Adapted.SurfaceCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/TextAppearance.Adapted.SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="My Library Status" />
+
+                    <TextView
+                        android:id="@+id/details_current_status_text"
+                        style="@style/TextAppearance.Adapted.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Status: Not in library" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:scrollbars="none">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/details_status_chips"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:singleLine="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_details_consuming"
+                                style="@style/Widget.Adapted.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/library_filter_currently_consuming" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_details_completed"
+                                style="@style/Widget.Adapted.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/library_filter_completed" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_details_plan"
+                                style="@style/Widget.Adapted.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/library_filter_plan_to_consume" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip_details_dropped"
+                                style="@style/Widget.Adapted.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/library_filter_dropped" />
+                        </com.google.android.material.chip.ChipGroup>
+                    </HorizontalScrollView>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_toggle_favorite"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="♡ Add Favorite" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_remove_library"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="Remove"
+                            android:textColor="?attr/colorError"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_view_reviews"
                 style="@style/Widget.Material3.Button.OutlinedButton"

@@ -14,11 +14,16 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.chip.ChipGroup;
 import com.itismob.s03.groupiseight.adapted.R;
 import com.itismob.s03.groupiseight.adapted.adapters.MediaAdapter;
+import com.itismob.s03.groupiseight.adapted.api.ApiMediaCache;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
 import com.itismob.s03.groupiseight.adapted.data.SampleMediaData;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.MediaCategory;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +37,7 @@ import java.util.List;
 public class MyLibraryActivity extends AppCompatActivity {
 
     private MediaAdapter adapter;
+    private String userEmail;
 
     private TextView statTotalCount;
     private TextView statConsumingCount;
@@ -46,22 +52,24 @@ public class MyLibraryActivity extends AppCompatActivity {
     private RecyclerView resultsList;
     private View emptyState;
 
-    private List<MediaItem> allTrackedItems;
-    private List<MediaItem> currentlyConsumingItems;
-    private List<MediaItem> completedItems;
-    private List<MediaItem> planToConsumeItems;
-    private List<MediaItem> droppedItems;
+    private List<MediaItem> allTrackedItems = new ArrayList<>();
+    private List<MediaItem> currentlyConsumingItems = new ArrayList<>();
+    private List<MediaItem> completedItems = new ArrayList<>();
+    private List<MediaItem> planToConsumeItems = new ArrayList<>();
+    private List<MediaItem> droppedItems = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (!new AuthManager(this).isLoggedIn()) {
+        AuthManager authManager = new AuthManager(this);
+        if (!authManager.isLoggedIn()) {
             Toast.makeText(this, "Please log in or register to access this feature", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(this, LoginActivity.class));
             finish();
             return;
         }
+        userEmail = authManager.getLoggedInEmail();
 
         WindowInsetsHelper.enableEdgeToEdge(this);
         setContentView(R.layout.activity_my_library);
@@ -96,7 +104,138 @@ public class MyLibraryActivity extends AppCompatActivity {
 
         updateStatsSummary();
         setupBottomNavigation();
-        refreshResults();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadLibraryFromBackend();
+    }
+
+    private void loadLibraryFromBackend() {
+        if (userEmail == null || userEmail.isEmpty()) return;
+
+        BackendApiService.getLibraryItems(userEmail, new BackendApiService.LibraryCallback() {
+            @Override
+            public void onSuccess(JSONArray itemsJson) {
+                if (itemsJson != null && itemsJson.length() > 0) {
+                    parseBackendLibraryItems(itemsJson);
+                } else {
+                    // Default to samples if backend library has 0 items
+                    initSampleLibraryData();
+                }
+                updateStatsSummary();
+                refreshResults();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                // Fallback to sample data on error
+                initSampleLibraryData();
+                updateStatsSummary();
+                refreshResults();
+            }
+        });
+    }
+
+    private void parseBackendLibraryItems(JSONArray itemsJson) {
+        allTrackedItems = new ArrayList<>();
+        currentlyConsumingItems = new ArrayList<>();
+        completedItems = new ArrayList<>();
+        planToConsumeItems = new ArrayList<>();
+        droppedItems = new ArrayList<>();
+
+        for (int i = 0; i < itemsJson.length(); i++) {
+            JSONObject obj = itemsJson.optJSONObject(i);
+            if (obj == null) continue;
+
+            String status = obj.optString("status", "Plan to Consume");
+            MediaItem item = createMediaItemFromLibraryJson(obj, i + 1);
+            if (item == null) continue;
+
+            allTrackedItems.add(item);
+
+            if (status.equals("Currently Consuming")) {
+                currentlyConsumingItems.add(item);
+            } else if (status.equals("Completed")) {
+                completedItems.add(item);
+            } else if (status.equals("Plan to Consume")) {
+                planToConsumeItems.add(item);
+            } else if (status.equals("Dropped")) {
+                droppedItems.add(item);
+            } else {
+                planToConsumeItems.add(item);
+            }
+        }
+    }
+
+    private MediaItem createMediaItemFromLibraryJson(JSONObject obj, int fallbackIndex) {
+        if (obj == null) return null;
+
+        String mediaKey = obj.optString("mediaKey", "");
+        String title = obj.optString("title", "Untitled");
+        String creator = obj.optString("creator", "");
+        String categoryStr = obj.optString("category", "");
+        String yearStr = obj.optString("year", "0");
+        String coverUrl = obj.optString("coverUrl", "");
+        int coverResId = obj.optInt("coverResId", 0);
+
+        // Resolve sample items if mediaKey is a sample key (e.g. "SAMPLE:2")
+        if (mediaKey.startsWith("SAMPLE:")) {
+            try {
+                int sampleId = Integer.parseInt(mediaKey.substring("SAMPLE:".length()));
+                MediaItem sampleItem = SampleMediaData.getMediaById(sampleId);
+                if (sampleItem != null) {
+                    return sampleItem;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        MediaCategory category = parseCategory(categoryStr);
+        int year = parseYear(yearStr);
+
+        String effectiveKey = mediaKey.isEmpty() ? ("LIBRARY:" + fallbackIndex) : mediaKey;
+        int id = ApiMediaCache.idFor(effectiveKey);
+
+        MediaItem item = new MediaItem(
+                id,
+                title,
+                creator,
+                category,
+                year,
+                0f,
+                "",
+                "",
+                "",
+                null,
+                coverResId,
+                coverUrl.isEmpty() ? null : coverUrl
+        );
+
+        // Register in ApiMediaCache so SampleMediaData.getMediaById(id) resolves this item
+        ApiMediaCache.put(item);
+        return item;
+    }
+
+    private MediaCategory parseCategory(String raw) {
+        if (raw != null) {
+            String normalized = raw.trim().replace(" ", "_");
+            for (MediaCategory c : MediaCategory.values()) {
+                if (c.name().equalsIgnoreCase(normalized) || c.toString().equalsIgnoreCase(raw.trim())) {
+                    return c;
+                }
+            }
+        }
+        return MediaCategory.BOOK;
+    }
+
+    private int parseYear(String raw) {
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private void initSampleLibraryData() {
@@ -177,14 +316,6 @@ public class MyLibraryActivity extends AppCompatActivity {
             return droppedItems;
         }
         return allTrackedItems;
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (adapter != null) {
-            adapter.notifyDataSetChanged();
-        }
     }
 
     private MediaCategory getSelectedCategory() {
