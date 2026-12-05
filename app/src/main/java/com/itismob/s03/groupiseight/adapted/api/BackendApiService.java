@@ -57,6 +57,11 @@ public class BackendApiService {
         void onError(String errorMessage);
     }
 
+    public interface ComparisonVotesCallback {
+        void onSuccess(JSONObject voteStats);
+        void onError(String errorMessage);
+    }
+
     public interface RatingCallback {
         void onSuccess(float newAverageRating);
         void onError(String errorMessage);
@@ -270,6 +275,179 @@ public class BackendApiService {
                     mainHandler.post(() -> callback.onSuccess(json));
                 } else {
                     mainHandler.post(() -> callback.onError("Server error (" + responseCode + "): " + responseBody));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void getCommentsForPair(String pairKey, CommentsCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/comments?pairKey=" + URLEncoder.encode(pairKey, "UTF-8"));
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONArray json = new JSONArray(responseBody);
+                    mainHandler.post(() -> callback.onSuccess(json));
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + "): " + responseBody));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void addCommentForPair(String pairKey, String userEmail, String authorName, String commentText, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/comments");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("pairKey", pairKey);
+                payload.put("userEmail", userEmail);
+                payload.put("authorName", authorName);
+                payload.put("commentText", commentText);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to post comment (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void toggleCommentLike(String commentMongoId, String userEmail, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/comments/" + commentMongoId + "/like");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("userEmail", userEmail);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Like failed (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void getComparisonVotes(String pairKey, String userEmail, ComparisonVotesCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String urlStr = BASE_URL + "/comparisonvotes?pairKey=" + URLEncoder.encode(pairKey, "UTF-8");
+                if (userEmail != null && !userEmail.isEmpty()) {
+                    urlStr += "&userEmail=" + URLEncoder.encode(userEmail, "UTF-8");
+                }
+                URL url = new URL(urlStr);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONObject json = new JSONObject(responseBody);
+                    mainHandler.post(() -> callback.onSuccess(json));
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + ")"));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void submitComparisonVote(String pairKey, String userEmail, String verdict, ComparisonVotesCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/comparisonvotes");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("pairKey", pairKey);
+                payload.put("userEmail", userEmail);
+                payload.put("verdict", verdict);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                String responseBody = readStream(responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream());
+
+                if (responseCode >= 200 && responseCode < 300) {
+                    JSONObject json = new JSONObject(responseBody);
+                    mainHandler.post(() -> callback.onSuccess(json));
+                } else {
+                    mainHandler.post(() -> callback.onError("Server error (" + responseCode + ")"));
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));

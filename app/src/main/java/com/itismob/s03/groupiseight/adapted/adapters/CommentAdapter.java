@@ -17,12 +17,21 @@ import java.util.List;
 
 public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentViewHolder> {
 
+    public interface OnCommentLikeListener {
+        void onLikeToggled(CommentModel comment, int position);
+    }
+
     private final List<CommentModel> comments = new ArrayList<>();
+    private OnCommentLikeListener likeListener;
 
     public CommentAdapter(List<CommentModel> comments) {
         if (comments != null) {
             this.comments.addAll(comments);
         }
+    }
+
+    public void setOnCommentLikeListener(OnCommentLikeListener listener) {
+        this.likeListener = listener;
     }
 
     public void updateComments(List<CommentModel> newComments) {
@@ -50,7 +59,7 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
 
     @Override
     public void onBindViewHolder(@NonNull CommentViewHolder holder, int position) {
-        holder.bind(comments.get(position));
+        holder.bind(comments.get(position), likeListener, position);
     }
 
     @Override
@@ -68,20 +77,13 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
         CommentViewHolder(@NonNull View itemView) {
             super(itemView);
             avatarImg = itemView.findViewById(R.id.img_comment_avatar);
-
-            TextView author = itemView.findViewById(R.id.tv_comment_author);
-            authorText = author;
-
-            TextView time = itemView.findViewById(R.id.tv_comment_time);
-            timeText = time;
-
-            TextView text = itemView.findViewById(R.id.tv_comment_text);
-            commentText = text;
-
+            authorText = itemView.findViewById(R.id.tv_comment_author);
+            timeText = itemView.findViewById(R.id.tv_comment_time);
+            commentText = itemView.findViewById(R.id.tv_comment_text);
             likeBtn = itemView.findViewById(R.id.btn_comment_like);
         }
 
-        void bind(CommentModel comment) {
+        void bind(CommentModel comment, OnCommentLikeListener listener, int position) {
             if (authorText != null) authorText.setText(comment.getAuthorName());
             if (timeText != null) timeText.setText(comment.getTimestamp());
             if (commentText != null) commentText.setText(comment.getCommentText());
@@ -91,6 +93,9 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
                 likeBtn.setOnClickListener(v -> {
                     comment.toggleLike();
                     likeBtn.setText(comment.getLikesCount() > 0 ? String.valueOf(comment.getLikesCount()) : "");
+                    if (listener != null) {
+                        listener.onLikeToggled(comment, position);
+                    }
                 });
             }
 

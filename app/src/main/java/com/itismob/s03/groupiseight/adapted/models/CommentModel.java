@@ -16,6 +16,7 @@ public class CommentModel {
     private final String pairKey;
     private int likesCount;
     private boolean isLiked;
+    private String mongoId;
 
     // Module H constructor
     public CommentModel(int id, int reviewId, String authorName, String commentText, String timestamp) {
@@ -38,6 +39,14 @@ public class CommentModel {
         this.pairKey = pairKey;
         this.likesCount = likesCount;
         this.isLiked = false;
+    }
+    
+    public String getMongoId() {
+        return mongoId;
+    }
+
+    public void setMongoId(String mongoId) {
+        this.mongoId = mongoId;
     }
 
     public int getId() {
