@@ -11,6 +11,7 @@ import com.google.android.material.datepicker.MaterialDatePicker;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.itismob.s03.groupiseight.adapted.R;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.ClearErrorTextWatcher;
 import com.itismob.s03.groupiseight.adapted.helpers.InputValidator;
@@ -147,9 +148,20 @@ public class RegisterActivity extends AppCompatActivity {
             return;
         }
 
-        // Hand the email back to Login so the user can log in right away.
-        Intent result = new Intent().putExtra(EXTRA_REGISTERED_EMAIL, email);
-        setResult(RESULT_OK, result);
-        finish();
+        BackendApiService.registerUser(email, AuthManager.hashPassword(password), selectedBirthday, new BackendApiService.SimpleCallback() {
+            @Override
+            public void onSuccess() {
+                Intent result = new Intent().putExtra(EXTRA_REGISTERED_EMAIL, email);
+                setResult(RESULT_OK, result);
+                finish();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Intent result = new Intent().putExtra(EXTRA_REGISTERED_EMAIL, email);
+                setResult(RESULT_OK, result);
+                finish();
+            }
+        });
     }
 }

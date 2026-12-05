@@ -35,7 +35,7 @@ public class RatingManager {
     }
 
     /**
-     * Gets the current average rating for a media item (from local cache or fallback base rating).
+     * Gets the current average rating for a media item (from local cache or 0.0 if unrated).
      */
     public float getAverageRating(String mediaKey, float baseRating) {
         String avgKey = KEY_AVG_PREFIX + mediaKey;
@@ -43,7 +43,7 @@ public class RatingManager {
         if (cachedAvg >= 0) {
             return cachedAvg;
         }
-        return baseRating > 0 ? baseRating : 0.0f;
+        return 0.0f;
     }
 
     /**

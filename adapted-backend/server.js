@@ -361,7 +361,7 @@ app.get('/api/ratings', async (req, res) => {
     if (ratings.length === 0) {
       return res.json({
         mediaKey,
-        averageRating: base,
+        averageRating: 0.0,
         count: 0,
         ratings: []
       });
@@ -408,7 +408,7 @@ app.post('/api/ratings', async (req, res) => {
       sum += r.rating;
     });
     const count = ratings.length;
-    const averageRating = count > 0 ? Math.round((sum / count) * 10) / 10 : (baseRating ? parseFloat(baseRating) : Number(rating));
+    const averageRating = count > 0 ? Math.round((sum / count) * 10) / 10 : 0.0;
 
     res.status(201).json({
       success: true,

@@ -11,6 +11,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.itismob.s03.groupiseight.adapted.R;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
 import com.itismob.s03.groupiseight.adapted.helpers.AuthManager;
 import com.itismob.s03.groupiseight.adapted.helpers.ClearErrorTextWatcher;
 import com.itismob.s03.groupiseight.adapted.helpers.InputValidator;
@@ -79,12 +80,33 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         if (authManager.login(email, password)) {
+            BackendApiService.loginUser(email, AuthManager.hashPassword(password), new BackendApiService.SimpleCallback() {
+                @Override
+                public void onSuccess() {}
+                @Override
+                public void onError(String errorMessage) {}
+            });
             Intent intent = new Intent(this, HomeActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(intent);
             finish();
         } else {
-            passwordLayout.setError(getString(R.string.error_invalid_credentials));
+            BackendApiService.loginUser(email, AuthManager.hashPassword(password), new BackendApiService.SimpleCallback() {
+                @Override
+                public void onSuccess() {
+                    authManager.register(email, "", password);
+                    authManager.login(email, password);
+                    Intent intent = new Intent(LoginActivity.this, HomeActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    passwordLayout.setError(getString(R.string.error_invalid_credentials));
+                }
+            });
         }
     }
 

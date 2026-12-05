@@ -21,7 +21,7 @@ public class BackendApiService {
 
     // 10.0.2.2 maps to your PC's localhost when using the Android Emulator.
     // Replace with your deployed Render/Railway URL later (or your PC's Wi-Fi IP for a physical phone).
-    private static final String BASE_URL = "http://127.0.0.1:3000/api";
+    private static final String BASE_URL = "http://10.0.2.2:3000/api";
 
     private static final ExecutorService executor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -558,6 +558,77 @@ public class BackendApiService {
                     mainHandler.post(() -> callback.onSuccess(avg, count));
                 } else {
                     mainHandler.post(() -> callback.onError("Server error (" + responseCode + ")"));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void registerUser(String email, String passwordHash, String birthday, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/users/register");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("email", email);
+                payload.put("passwordHash", passwordHash);
+                payload.put("birthday", birthday);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Registration failed (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void loginUser(String email, String passwordHash, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/users/login");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("email", email);
+                payload.put("passwordHash", passwordHash);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Login failed (" + responseCode + "): " + err));
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));

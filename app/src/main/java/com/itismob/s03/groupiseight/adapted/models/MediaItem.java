@@ -63,9 +63,9 @@ public class MediaItem {
 
     public float getRating(Context context) {
         if (context != null) {
-            return new RatingManager(context).getAverageRating(getMediaKey(), rating);
+            return new RatingManager(context).getAverageRating(getMediaKey(), 0.0f);
         }
-        return rating;
+        return 0.0f;
     }
     public String getPublisher() { return publisher; }
     public String getAlbum() { return album; }
