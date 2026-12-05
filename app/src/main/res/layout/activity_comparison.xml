@@ -243,11 +243,13 @@
             <!-- Swap Sides Button -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_swap_comparison"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
+                style="@style/Widget.Material3.Button.OutlinedButton.Icon"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center"
                 android:layout_marginBottom="14dp"
                 android:text="@string/comparison_swap"
+                app:icon="@android:drawable/ic_popup_sync"
                 app:strokeColor="?attr/colorOutlineVariant" />
 
             <!-- Faithfulness Summary Card -->
@@ -349,8 +351,21 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            tools:text="Vote Book (1,840)" />
+                            android:layout_marginEnd="4dp"
+                            android:textSize="12sp"
+                            android:paddingHorizontal="4dp"
+                            tools:text="Vote Book (1k)" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_vote_equal"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginHorizontal="4dp"
+                            android:textSize="12sp"
+                            android:paddingHorizontal="4dp"
+                            android:text="@string/comparison_vote_equal" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_vote_target"
@@ -358,8 +373,10 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="6dp"
-                            tools:text="Vote Movie (1,620)" />
+                            android:layout_marginStart="4dp"
+                            android:textSize="12sp"
+                            android:paddingHorizontal="4dp"
+                            tools:text="Vote Movie (1k)" />
                     </LinearLayout>
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator

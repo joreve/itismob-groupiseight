@@ -136,8 +136,10 @@
     <string name="comparison_community_title">Community Preference Poll</string>
     <string name="comparison_community_subtitle">Which version do you prefer?</string>
     <string name="comparison_vote_source_format">Vote %1$s (%2$s)</string>
+    <string name="comparison_vote_equal_format">Tie (%1$s)</string>
+    <string name="comparison_vote_equal">Tie</string>
     <string name="comparison_vote_target_format">Vote %1$s (%2$s)</string>
-    <string name="comparison_vote_status_format">%1$d%% prefer %2$s • %3$d%% prefer %4$s</string>
+    <string name="comparison_vote_status_format">%1$d%% prefer %2$s • %3$d%% prefer %4$s • %5$d%% tied</string>
     <string name="comparison_voted_source">You voted for %1$s!</string>
     <string name="comparison_voted_target">You voted for %1$s!</string>
     <string name="comparison_view_details">View Details →</string>

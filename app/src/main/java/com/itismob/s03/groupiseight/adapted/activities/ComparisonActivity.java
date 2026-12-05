@@ -1,5 +1,7 @@
 package com.itismob.s03.groupiseight.adapted.activities;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -31,6 +33,12 @@ import com.itismob.s03.groupiseight.adapted.helpers.WindowInsetsHelper;
 import com.itismob.s03.groupiseight.adapted.models.CommentModel;
 import com.itismob.s03.groupiseight.adapted.models.ComparisonModel;
 import com.itismob.s03.groupiseight.adapted.models.MediaItem;
+import com.itismob.s03.groupiseight.adapted.api.BackendApiService;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,9 +75,12 @@ public class ComparisonActivity extends AppCompatActivity {
     private TextView comparisonVerdictTxt;
 
     private MaterialButton voteSourceBtn;
+    private MaterialButton voteEqualBtn;
     private MaterialButton voteTargetBtn;
     private LinearProgressIndicator communityPollProgress;
     private TextView voteStatusTxt;
+
+    private MaterialButton swapBtn;
 
     private RecyclerView aspectsRecyclerView;
     private ComparisonAdapter adapter;
@@ -150,9 +161,11 @@ public class ComparisonActivity extends AppCompatActivity {
         comparisonVerdictTxt = findViewById(R.id.txt_comparison_verdict);
 
         voteSourceBtn = findViewById(R.id.btn_vote_source);
+        voteEqualBtn = findViewById(R.id.btn_vote_equal);
         voteTargetBtn = findViewById(R.id.btn_vote_target);
         communityPollProgress = findViewById(R.id.progress_community_poll);
         voteStatusTxt = findViewById(R.id.txt_vote_status);
+        swapBtn = findViewById(R.id.btn_swap_comparison);
 
         aspectsRecyclerView = findViewById(R.id.rv_comparison_aspects);
 
@@ -233,6 +246,19 @@ public class ComparisonActivity extends AppCompatActivity {
 
     private void setupCommentsList() {
         commentAdapter = new CommentAdapter(currentComments);
+        commentAdapter.setOnCommentLikeListener((comment, position) -> {
+            if (comment.getMongoId() != null) {
+                String userEmail = new AuthManager(this).getLoggedInEmail();
+                BackendApiService.toggleCommentLike(comment.getMongoId(), userEmail, new BackendApiService.SimpleCallback() {
+                    @Override
+                    public void onSuccess() {}
+                    @Override
+                    public void onError(String errorMessage) {
+                        Toast.makeText(ComparisonActivity.this, "Like failed", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
         commentsRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         commentsRecyclerView.setAdapter(commentAdapter);
     }
@@ -241,10 +267,11 @@ public class ComparisonActivity extends AppCompatActivity {
         sourceCard.setOnClickListener(v -> openMediaDetails(currentSourceId));
         targetCard.setOnClickListener(v -> openMediaDetails(currentTargetId));
 
-        findViewById(R.id.btn_swap_comparison).setOnClickListener(v -> swapSides());
+        swapBtn.setOnClickListener(v -> swapSides());
 
-        voteSourceBtn.setOnClickListener(v -> handleUserVote(true));
-        voteTargetBtn.setOnClickListener(v -> handleUserVote(false));
+        voteSourceBtn.setOnClickListener(v -> handleUserVote("SOURCE"));
+        voteEqualBtn.setOnClickListener(v -> handleUserVote("EQUAL"));
+        voteTargetBtn.setOnClickListener(v -> handleUserVote("TARGET"));
 
         btnPostComment.setOnClickListener(v -> postUserComment());
     }
@@ -303,75 +330,126 @@ public class ComparisonActivity extends AppCompatActivity {
         faithfulnessProgress.setProgress(currentComparison.getFaithfulnessPercentage());
         comparisonVerdictTxt.setText(currentComparison.getVerdict());
 
-        // Update votes and poll display
-        updatePollDisplay(sourceItem, targetItem);
+        // Update votes and poll display from API
+        fetchVotesAndPoll(sourceItem, targetItem);
 
         // Update aspect breakdown RecyclerView
         String sourceLabel = getString(sourceItem.getCategory().getLabelResId()).toUpperCase(Locale.getDefault()) + " VERSION";
         String targetLabel = getString(targetItem.getCategory().getLabelResId()).toUpperCase(Locale.getDefault()) + " VERSION";
         adapter.updateData(currentComparison.getAspects(), sourceLabel, targetLabel);
 
-        // Load comments for current pair
-        loadSampleComments();
+        // Load comments for current pair from API
+        loadCommentsFromApi();
     }
 
-    private void updatePollDisplay(MediaItem sourceItem, MediaItem targetItem) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_VOTES, Context.MODE_PRIVATE);
-        String voteKey = getVoteKey(currentSourceId, currentTargetId);
-        int savedVotedMediaId = prefs.getInt(voteKey, -1);
+    private void fetchVotesAndPoll(MediaItem sourceItem, MediaItem targetItem) {
+        String pairKey = getVoteKey(currentSourceId, currentTargetId);
+        String userEmail = new AuthManager(this).getLoggedInEmail();
 
-        int baseSourceVotes = currentComparison.getSourceVotes();
-        int baseTargetVotes = currentComparison.getTargetVotes();
+        BackendApiService.getComparisonVotes(pairKey, userEmail, new BackendApiService.ComparisonVotesCallback() {
+            @Override
+            public void onSuccess(JSONObject voteStats) {
+                int sourceVotes = voteStats.optInt("sourceVotes", 0);
+                int targetVotes = voteStats.optInt("targetVotes", 0);
+                int equalVotes = voteStats.optInt("equalVotes", 0);
+                String userVote = voteStats.optString("userVote", null);
 
-        if (savedVotedMediaId == currentSourceId) {
-            baseSourceVotes++;
-        } else if (savedVotedMediaId == currentTargetId) {
-            baseTargetVotes++;
-        }
+                updatePollUI(sourceItem, targetItem, sourceVotes, targetVotes, equalVotes, userVote);
+            }
 
-        int totalVotes = baseSourceVotes + baseTargetVotes;
-        int sourcePct = totalVotes > 0 ? Math.round((baseSourceVotes * 100f) / totalVotes) : 50;
-        int targetPct = 100 - sourcePct;
+            @Override
+            public void onError(String errorMessage) {
+                // Fallback to local
+                updatePollUI(sourceItem, targetItem, currentComparison.getSourceVotes(), currentComparison.getTargetVotes(), 0, null);
+            }
+        });
+    }
+
+    private void updatePollUI(MediaItem sourceItem, MediaItem targetItem, int sourceVotes, int targetVotes, int equalVotes, String userVote) {
+        int totalVotes = sourceVotes + targetVotes + equalVotes;
+        int sourcePct = totalVotes > 0 ? Math.round((sourceVotes * 100f) / totalVotes) : 33;
+        int targetPct = totalVotes > 0 ? Math.round((targetVotes * 100f) / totalVotes) : 33;
+        int equalPct = totalVotes > 0 ? Math.round((equalVotes * 100f) / totalVotes) : 34;
 
         String sourceCategory = getString(sourceItem.getCategory().getLabelResId());
         String targetCategory = getString(targetItem.getCategory().getLabelResId());
 
-        voteSourceBtn.setText(getString(R.string.comparison_vote_source_format,
-                sourceCategory, formatVoteCount(baseSourceVotes)));
-        voteTargetBtn.setText(getString(R.string.comparison_vote_target_format,
-                targetCategory, formatVoteCount(baseTargetVotes)));
+        voteSourceBtn.setText(getString(R.string.comparison_vote_source_format, sourceCategory, formatVoteCount(sourceVotes)));
+        voteTargetBtn.setText(getString(R.string.comparison_vote_target_format, targetCategory, formatVoteCount(targetVotes)));
+        voteEqualBtn.setText(getString(R.string.comparison_vote_equal_format, formatVoteCount(equalVotes)));
 
-        communityPollProgress.setProgress(sourcePct);
-        voteStatusTxt.setText(getString(R.string.comparison_vote_status_format,
-                sourcePct, sourceCategory, targetPct, targetCategory));
+        communityPollProgress.setProgress(sourcePct + (equalPct / 2)); // rough estimate for progress bar which is linear
+        voteStatusTxt.setText(getString(R.string.comparison_vote_status_format, sourcePct, sourceCategory, targetPct, targetCategory, equalPct));
 
-        // Highlight selected vote state
-        if (savedVotedMediaId == currentSourceId) {
-            voteSourceBtn.setEnabled(true);
-            voteTargetBtn.setEnabled(true);
+        // Reset highlight
+        voteSourceBtn.setText(voteSourceBtn.getText().toString().replace("✓ ", ""));
+        voteTargetBtn.setText(voteTargetBtn.getText().toString().replace("✓ ", ""));
+        voteEqualBtn.setText(voteEqualBtn.getText().toString().replace("✓ ", ""));
+        voteSourceBtn.setStrokeWidth(0);
+        voteTargetBtn.setStrokeWidth(0);
+        voteEqualBtn.setStrokeWidth(0);
+
+        if ("SOURCE".equalsIgnoreCase(userVote)) {
             voteSourceBtn.setText("✓ " + voteSourceBtn.getText());
-        } else if (savedVotedMediaId == currentTargetId) {
-            voteSourceBtn.setEnabled(true);
-            voteTargetBtn.setEnabled(true);
+            voteSourceBtn.setStrokeWidth(4);
+            highlightSide(sourceCard, targetCard, false);
+        } else if ("TARGET".equalsIgnoreCase(userVote)) {
             voteTargetBtn.setText("✓ " + voteTargetBtn.getText());
+            voteTargetBtn.setStrokeWidth(4);
+            highlightSide(targetCard, sourceCard, false);
+        } else if ("EQUAL".equalsIgnoreCase(userVote)) {
+            voteEqualBtn.setText("✓ " + voteEqualBtn.getText());
+            voteEqualBtn.setStrokeWidth(4);
+            highlightSide(sourceCard, targetCard, true);
         } else {
-            voteSourceBtn.setEnabled(true);
-            voteTargetBtn.setEnabled(true);
+            // Equal neutral state
+            highlightSide(sourceCard, targetCard, true);
         }
     }
 
-    private void handleUserVote(boolean isSourceVote) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_VOTES, Context.MODE_PRIVATE);
-        String voteKey = getVoteKey(currentSourceId, currentTargetId);
-        int votedMediaId = isSourceVote ? currentSourceId : currentTargetId;
+    private void highlightSide(MaterialCardView pickedCard, MaterialCardView unpickedCard, boolean isEqual) {
+        if (isEqual) {
+            pickedCard.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).setDuration(200).start();
+            unpickedCard.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).setDuration(200).start();
+            pickedCard.setCardElevation(2f * getResources().getDisplayMetrics().density);
+            unpickedCard.setCardElevation(2f * getResources().getDisplayMetrics().density);
+        } else {
+            pickedCard.animate().scaleX(1.04f).scaleY(1.04f).alpha(1.0f).setDuration(300).start();
+            unpickedCard.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.6f).setDuration(300).start();
+            pickedCard.setCardElevation(8f * getResources().getDisplayMetrics().density);
+            unpickedCard.setCardElevation(2f * getResources().getDisplayMetrics().density);
+        }
+    }
 
-        prefs.edit().putInt(voteKey, votedMediaId).apply();
+    private void handleUserVote(String verdict) {
+        String pairKey = getVoteKey(currentSourceId, currentTargetId);
+        String userEmail = new AuthManager(this).getLoggedInEmail();
 
-        MediaItem votedItem = SampleMediaData.getMediaById(votedMediaId);
-        String votedName = votedItem != null ? votedItem.getTitle() : "selected version";
+        BackendApiService.submitComparisonVote(pairKey, userEmail, verdict, new BackendApiService.ComparisonVotesCallback() {
+            @Override
+            public void onSuccess(JSONObject voteStats) {
+                int sourceVotes = voteStats.optInt("sourceVotes", 0);
+                int targetVotes = voteStats.optInt("targetVotes", 0);
+                int equalVotes = voteStats.optInt("equalVotes", 0);
+                String userVote = voteStats.optString("userVote", "");
 
-        Toast.makeText(this, getString(R.string.comparison_voted_source, votedName), Toast.LENGTH_SHORT).show();
-        updateComparisonView();
+                MediaItem sourceItem = SampleMediaData.getMediaById(currentSourceId);
+                MediaItem targetItem = SampleMediaData.getMediaById(currentTargetId);
+                if (sourceItem != null && targetItem != null) {
+                    updatePollUI(sourceItem, targetItem, sourceVotes, targetVotes, equalVotes, userVote);
+                }
+                
+                String votedName = "Tie";
+                if ("SOURCE".equalsIgnoreCase(verdict)) votedName = sourceItem != null ? sourceItem.getTitle() : "Source";
+                if ("TARGET".equalsIgnoreCase(verdict)) votedName = targetItem != null ? targetItem.getTitle() : "Target";
+                Toast.makeText(ComparisonActivity.this, getString(R.string.comparison_voted_source, votedName), Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(ComparisonActivity.this, "Vote failed: " + errorMessage, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void postUserComment() {
@@ -383,19 +461,71 @@ public class ComparisonActivity extends AppCompatActivity {
         }
 
         String pairKey = getVoteKey(currentSourceId, currentTargetId);
-        CommentModel newComment = new CommentModel(
-                (int) System.currentTimeMillis(),
-                "You",
-                "Just now",
-                text,
-                R.drawable.ic_adapted_logo_dark_theme,
-                pairKey,
-                0
-        );
+        AuthManager auth = new AuthManager(this);
+        String email = auth.getLoggedInEmail();
+        String name = email != null && email.contains("@") ? email.split("@")[0] : "User";
 
-        commentAdapter.addComment(newComment);
-        etCommentInput.setText("");
-        Toast.makeText(this, getString(R.string.comparison_comment_posted), Toast.LENGTH_SHORT).show();
+        BackendApiService.addCommentForPair(pairKey, email, name, text, new BackendApiService.SimpleCallback() {
+            @Override
+            public void onSuccess() {
+                etCommentInput.setText("");
+                Toast.makeText(ComparisonActivity.this, getString(R.string.comparison_comment_posted), Toast.LENGTH_SHORT).show();
+                loadCommentsFromApi();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(ComparisonActivity.this, "Post failed: " + errorMessage, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void loadCommentsFromApi() {
+        String pairKey = getVoteKey(currentSourceId, currentTargetId);
+        BackendApiService.getCommentsForPair(pairKey, new BackendApiService.CommentsCallback() {
+            @Override
+            public void onSuccess(JSONArray commentsJson) {
+                currentComments.clear();
+                for (int i = 0; i < commentsJson.length(); i++) {
+                    JSONObject obj = commentsJson.optJSONObject(i);
+                    if (obj != null) {
+                        String id = obj.optString("_id");
+                        String author = obj.optString("authorName", "Unknown");
+                        String date = obj.optString("createdAt", "").substring(0, 10);
+                        String text = obj.optString("commentText", "");
+                        JSONArray likes = obj.optJSONArray("likes");
+                        int likesCount = likes != null ? likes.length() : 0;
+
+                        CommentModel commentModel = new CommentModel(
+                                id.hashCode(), author, date, text,
+                                R.drawable.ic_adapted_logo_light_theme, pairKey, likesCount
+                        );
+                        commentModel.setMongoId(id);
+                        if (likes != null) {
+                            String myEmail = new AuthManager(ComparisonActivity.this).getLoggedInEmail();
+                            if (myEmail != null) {
+                                for(int j=0; j<likes.length(); j++) {
+                                    if(myEmail.equalsIgnoreCase(likes.optString(j))) {
+                                        commentModel.setLiked(true);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        currentComments.add(commentModel);
+                    }
+                }
+                if (commentAdapter != null) {
+                    commentAdapter.updateComments(currentComments);
+                }
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                // Fallback to local
+                loadSampleComments();
+            }
+        });
     }
 
     private void loadSampleComments() {
@@ -437,10 +567,33 @@ public class ComparisonActivity extends AppCompatActivity {
     }
 
     private void swapSides() {
-        int temp = currentSourceId;
-        currentSourceId = currentTargetId;
-        currentTargetId = temp;
-        updateComparisonView();
+        ObjectAnimator srcOut = ObjectAnimator.ofFloat(sourceCard, "alpha", 1f, 0f);
+        ObjectAnimator tgtOut = ObjectAnimator.ofFloat(targetCard, "alpha", 1f, 0f);
+        srcOut.setDuration(150);
+        tgtOut.setDuration(150);
+
+        AnimatorSet outSet = new AnimatorSet();
+        outSet.playTogether(srcOut, tgtOut);
+        outSet.setInterpolator(new AccelerateDecelerateInterpolator());
+
+        outSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                int temp = currentSourceId;
+                currentSourceId = currentTargetId;
+                currentTargetId = temp;
+                updateComparisonView();
+
+                ObjectAnimator srcIn = ObjectAnimator.ofFloat(sourceCard, "alpha", 0f, 1f);
+                ObjectAnimator tgtIn = ObjectAnimator.ofFloat(targetCard, "alpha", 0f, 1f);
+                srcIn.setDuration(150);
+                tgtIn.setDuration(150);
+                AnimatorSet inSet = new AnimatorSet();
+                inSet.playTogether(srcIn, tgtIn);
+                inSet.start();
+            }
+        });
+        outSet.start();
     }
 
     private void openMediaDetails(int mediaId) {

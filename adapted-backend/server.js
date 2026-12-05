@@ -200,14 +200,17 @@ app.post('/api/reviews/:id/like', async (req, res) => {
 
 // --- Comments Endpoints ---
 
-// Get comments for a review
+// Get comments for a review or comparison pair
 app.get('/api/comments', async (req, res) => {
   try {
-    const { reviewId } = req.query;
-    if (!reviewId) {
-      return res.status(400).json({ error: 'reviewId is required' });
+    const { reviewId, pairKey } = req.query;
+    if (!reviewId && !pairKey) {
+      return res.status(400).json({ error: 'reviewId or pairKey is required' });
     }
-    const comments = await Comment.find({ reviewId }).sort({ createdAt: 1 });
+    const query = {};
+    if (reviewId) query.reviewId = reviewId;
+    if (pairKey) query.pairKey = pairKey;
+    const comments = await Comment.find(query).sort({ createdAt: 1 });
     res.json(comments);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -217,19 +220,125 @@ app.get('/api/comments', async (req, res) => {
 // Post a new comment
 app.post('/api/comments', async (req, res) => {
   try {
-    const { reviewId, userEmail, authorName, commentText } = req.body;
-    if (!reviewId || !userEmail || !commentText) {
-      return res.status(400).json({ error: 'reviewId, userEmail, and commentText are required' });
+    const { reviewId, pairKey, userEmail, authorName, commentText } = req.body;
+    if (!userEmail || !commentText) {
+      return res.status(400).json({ error: 'userEmail and commentText are required' });
     }
 
     const comment = await Comment.create({
-      reviewId,
+      reviewId: reviewId || null,
+      pairKey: pairKey || null,
       userEmail: userEmail.toLowerCase().trim(),
       authorName: authorName || userEmail,
       commentText
     });
 
     res.status(201).json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Like / Unlike a comment
+app.post('/api/comments/:id/like', async (req, res) => {
+  try {
+    const { userEmail } = req.body;
+    const commentId = req.params.id;
+    if (!userEmail) {
+      return res.status(400).json({ error: 'userEmail is required' });
+    }
+
+    const comment = await Comment.findById(commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    const index = comment.likes.indexOf(email);
+    if (index > -1) {
+      comment.likes.splice(index, 1);
+    } else {
+      comment.likes.push(email);
+    }
+
+    await comment.save();
+    res.json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Comparison Votes Endpoints ---
+
+app.get('/api/comparisonvotes', async (req, res) => {
+  try {
+    const { pairKey, userEmail } = req.query;
+    if (!pairKey) {
+      return res.status(400).json({ error: 'pairKey is required' });
+    }
+
+    const votes = await ComparisonVote.find({ pairKey });
+    let sourceVotes = 0;
+    let targetVotes = 0;
+    let equalVotes = 0;
+    let userVote = null;
+
+    votes.forEach(v => {
+      if (v.verdict === 'SOURCE') sourceVotes++;
+      else if (v.verdict === 'TARGET') targetVotes++;
+      else if (v.verdict === 'EQUAL') equalVotes++;
+
+      if (userEmail && v.userEmail === userEmail.toLowerCase().trim()) {
+        userVote = v.verdict;
+      }
+    });
+
+    res.json({
+      pairKey,
+      sourceVotes,
+      targetVotes,
+      equalVotes,
+      totalVotes: votes.length,
+      userVote
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/comparisonvotes', async (req, res) => {
+  try {
+    const { pairKey, userEmail, verdict } = req.body;
+    if (!pairKey || !userEmail || !verdict) {
+      return res.status(400).json({ error: 'pairKey, userEmail, and verdict are required' });
+    }
+
+    const email = userEmail.toLowerCase().trim();
+    await ComparisonVote.findOneAndUpdate(
+      { pairKey, userEmail: email },
+      { verdict },
+      { new: true, upsert: true }
+    );
+
+    const votes = await ComparisonVote.find({ pairKey });
+    let sourceVotes = 0;
+    let targetVotes = 0;
+    let equalVotes = 0;
+    votes.forEach(v => {
+      if (v.verdict === 'SOURCE') sourceVotes++;
+      else if (v.verdict === 'TARGET') targetVotes++;
+      else if (v.verdict === 'EQUAL') equalVotes++;
+    });
+
+    res.json({
+      success: true,
+      pairKey,
+      sourceVotes,
+      targetVotes,
+      equalVotes,
+      totalVotes: votes.length,
+      userVote: verdict
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
