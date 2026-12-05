@@ -130,7 +130,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="@string/app_name"
                     android:src="@drawable/ic_comment"
-                    app:tint="?attr/colorOnSurfaceVariant" />
+                    app:tint="?attr/colorPrimary" />
 
                 <TextView
                     android:id="@+id/tv_comment_count"
@@ -140,6 +140,24 @@
                     android:layout_marginStart="6dp"
                     android:textSize="13sp" />
             </LinearLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <!-- Edit Review Action Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_edit_review"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingHorizontal="6dp"
+                android:text="Edit"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
     </LinearLayout>

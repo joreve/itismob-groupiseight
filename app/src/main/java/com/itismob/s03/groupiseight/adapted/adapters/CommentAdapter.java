@@ -17,12 +17,32 @@ import java.util.List;
 
 public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentViewHolder> {
 
+    public interface OnCommentActionListener {
+        void onEditComment(CommentModel comment, int position);
+    }
+
     private final List<CommentModel> comments = new ArrayList<>();
+    private String currentEmail;
+    private OnCommentActionListener actionListener;
 
     public CommentAdapter(List<CommentModel> comments) {
+        this(comments, null, null);
+    }
+
+    public CommentAdapter(List<CommentModel> comments, String currentEmail, OnCommentActionListener actionListener) {
         if (comments != null) {
             this.comments.addAll(comments);
         }
+        this.currentEmail = currentEmail != null ? currentEmail.trim().toLowerCase() : "";
+        this.actionListener = actionListener;
+    }
+
+    public void setCurrentEmail(String currentEmail) {
+        this.currentEmail = currentEmail != null ? currentEmail.trim().toLowerCase() : "";
+    }
+
+    public void setActionListener(OnCommentActionListener actionListener) {
+        this.actionListener = actionListener;
     }
 
     public void updateComments(List<CommentModel> newComments) {
@@ -50,7 +70,7 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
 
     @Override
     public void onBindViewHolder(@NonNull CommentViewHolder holder, int position) {
-        holder.bind(comments.get(position));
+        holder.bind(comments.get(position), currentEmail, actionListener);
     }
 
     @Override
@@ -64,24 +84,19 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
         private final TextView timeText;
         private final TextView commentText;
         private final MaterialButton likeBtn;
+        private final View editBtn;
 
         CommentViewHolder(@NonNull View itemView) {
             super(itemView);
             avatarImg = itemView.findViewById(R.id.img_comment_avatar);
-
-            TextView author = itemView.findViewById(R.id.tv_comment_author);
-            authorText = author;
-
-            TextView time = itemView.findViewById(R.id.tv_comment_time);
-            timeText = time;
-
-            TextView text = itemView.findViewById(R.id.tv_comment_text);
-            commentText = text;
-
+            authorText = itemView.findViewById(R.id.tv_comment_author);
+            timeText = itemView.findViewById(R.id.tv_comment_time);
+            commentText = itemView.findViewById(R.id.tv_comment_text);
             likeBtn = itemView.findViewById(R.id.btn_comment_like);
+            editBtn = itemView.findViewById(R.id.btn_comment_edit);
         }
 
-        void bind(CommentModel comment) {
+        void bind(CommentModel comment, String activeUserEmail, OnCommentActionListener listener) {
             if (authorText != null) authorText.setText(comment.getAuthorName());
             if (timeText != null) timeText.setText(comment.getTimestamp());
             if (commentText != null) commentText.setText(comment.getCommentText());
@@ -94,8 +109,41 @@ public class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.CommentV
                 });
             }
 
+            String commentUser = comment.getUserEmail() != null ? comment.getUserEmail().trim().toLowerCase() : "";
+            String commentAuthor = comment.getAuthorName() != null ? comment.getAuthorName().trim().toLowerCase() : "";
+            String normActiveEmail = activeUserEmail != null ? activeUserEmail.trim().toLowerCase() : "";
+
+            boolean isOwner = !normActiveEmail.isEmpty() && (normActiveEmail.equals(commentUser) || normActiveEmail.equals(commentAuthor));
+
+            if (editBtn != null) {
+                if (isOwner) {
+                    editBtn.setVisibility(View.VISIBLE);
+                    editBtn.setOnClickListener(v -> triggerEdit(listener, comment));
+                } else {
+                    editBtn.setVisibility(View.GONE);
+                }
+            }
+
+            if (isOwner) {
+                itemView.setOnLongClickListener(v -> {
+                    triggerEdit(listener, comment);
+                    return true;
+                });
+            } else {
+                itemView.setOnLongClickListener(null);
+            }
+
             if (avatarImg != null && comment.getAvatarResId() != 0) {
                 avatarImg.setImageResource(comment.getAvatarResId());
+            }
+        }
+
+        private void triggerEdit(OnCommentActionListener listener, CommentModel comment) {
+            if (listener != null) {
+                int pos = getBindingAdapterPosition();
+                if (pos != RecyclerView.NO_POSITION) {
+                    listener.onEditComment(comment, pos);
+                }
             }
         }
     }

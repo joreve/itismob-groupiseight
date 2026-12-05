@@ -260,6 +260,68 @@ public class BackendApiService {
         });
     }
 
+    public static void updateReview(String reviewMongoId, String userEmail, float rating, String reviewText, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/reviews/" + URLEncoder.encode(reviewMongoId, "UTF-8"));
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("PUT");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("rating", rating);
+                payload.put("reviewText", reviewText);
+                payload.put("userEmail", userEmail != null ? userEmail.trim().toLowerCase() : "");
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to edit review (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void deleteReview(String reviewMongoId, String userEmail, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String encodedEmail = URLEncoder.encode(userEmail != null ? userEmail.trim().toLowerCase() : "", "UTF-8");
+                URL url = new URL(BASE_URL + "/reviews/" + URLEncoder.encode(reviewMongoId, "UTF-8") + "?userEmail=" + encodedEmail);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("DELETE");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to delete review (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
     public static void getCommentsForReview(String reviewMongoId, CommentsCallback callback) {
         executor.execute(() -> {
             HttpURLConnection conn = null;
@@ -317,6 +379,67 @@ public class BackendApiService {
                 } else {
                     String err = readStream(conn.getErrorStream());
                     mainHandler.post(() -> callback.onError("Failed to post comment (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void updateComment(String commentMongoId, String userEmail, String newCommentText, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(BASE_URL + "/comments/" + URLEncoder.encode(commentMongoId, "UTF-8"));
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("PUT");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("commentText", newCommentText);
+                payload.put("userEmail", userEmail != null ? userEmail.trim().toLowerCase() : "");
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to edit comment (" + responseCode + "): " + err));
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    public static void deleteComment(String commentMongoId, String userEmail, SimpleCallback callback) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String encodedEmail = URLEncoder.encode(userEmail != null ? userEmail.trim().toLowerCase() : "", "UTF-8");
+                URL url = new URL(BASE_URL + "/comments/" + URLEncoder.encode(commentMongoId, "UTF-8") + "?userEmail=" + encodedEmail);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("DELETE");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode >= 200 && responseCode < 300) {
+                    mainHandler.post(callback::onSuccess);
+                } else {
+                    String err = readStream(conn.getErrorStream());
+                    mainHandler.post(() -> callback.onError("Failed to delete comment (" + responseCode + "): " + err));
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Connection failed: " + e.getMessage()));

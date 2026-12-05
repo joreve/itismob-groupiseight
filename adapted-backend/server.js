@@ -147,7 +147,7 @@ app.get('/api/reviews', async (req, res) => {
   }
 });
 
-// Post a new review
+// Post or update (upsert) a review
 app.post('/api/reviews', async (req, res) => {
   try {
     const { mediaId, userEmail, authorName, rating, reviewText } = req.body;
@@ -155,13 +155,18 @@ app.post('/api/reviews', async (req, res) => {
       return res.status(400).json({ error: 'mediaId and userEmail are required' });
     }
 
-    const review = await Review.create({
-      mediaKey: String(mediaId),
-      userEmail: userEmail.toLowerCase().trim(),
-      authorName: authorName || userEmail,
-      rating: rating || 5,
-      reviewText: reviewText || ''
-    });
+    const email = userEmail.toLowerCase().trim();
+    const mediaKey = String(mediaId);
+
+    const review = await Review.findOneAndUpdate(
+      { mediaKey, userEmail: email },
+      {
+        authorName: authorName || email,
+        rating: rating || 5,
+        reviewText: reviewText || ''
+      },
+      { returnDocument: 'after', upsert: true }
+    );
 
     res.status(201).json(review);
   } catch (err) {
@@ -198,6 +203,57 @@ app.post('/api/reviews/:id/like', async (req, res) => {
   }
 });
 
+// Update a review
+app.put('/api/reviews/:id', async (req, res) => {
+  try {
+    const { rating, reviewText, userEmail } = req.body;
+    const reviewId = req.params.id;
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    if (userEmail && review.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to edit this review' });
+    }
+
+    if (rating !== undefined) {
+      review.rating = Number(rating);
+    }
+    if (reviewText !== undefined) {
+      review.reviewText = reviewText;
+    }
+
+    await review.save();
+    res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a review
+app.delete('/api/reviews/:id', async (req, res) => {
+  try {
+    const { userEmail } = req.query;
+    const reviewId = req.params.id;
+
+    const review = await Review.findById(reviewId);
+    if (!review) {
+      return res.status(404).json({ error: 'Review not found' });
+    }
+
+    if (userEmail && review.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to delete this review' });
+    }
+
+    await Review.deleteOne({ _id: reviewId });
+    res.json({ success: true, message: 'Review deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- Comments Endpoints ---
 
 // Get comments for a review
@@ -207,7 +263,7 @@ app.get('/api/comments', async (req, res) => {
     if (!reviewId) {
       return res.status(400).json({ error: 'reviewId is required' });
     }
-    const comments = await Comment.find({ reviewId }).sort({ createdAt: 1 });
+    const comments = await Comment.find({ reviewId: String(reviewId) }).sort({ createdAt: 1 });
     res.json(comments);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -223,13 +279,69 @@ app.post('/api/comments', async (req, res) => {
     }
 
     const comment = await Comment.create({
-      reviewId,
+      reviewId: String(reviewId),
       userEmail: userEmail.toLowerCase().trim(),
       authorName: authorName || userEmail,
       commentText
     });
 
     res.status(201).json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update a comment
+app.put('/api/comments/:id', async (req, res) => {
+  try {
+    const { commentText, userEmail } = req.body;
+    const commentId = req.params.id;
+    if (!commentText) {
+      return res.status(400).json({ error: 'commentText is required' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const comment = await Comment.findById(commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    if (userEmail && comment.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to edit this comment' });
+    }
+
+    comment.commentText = commentText;
+    await comment.save();
+    res.json(comment);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a comment
+app.delete('/api/comments/:id', async (req, res) => {
+  try {
+    const { userEmail } = req.query;
+    const commentId = req.params.id;
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const comment = await Comment.findById(commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    if (userEmail && comment.userEmail !== userEmail.toLowerCase().trim()) {
+      return res.status(403).json({ error: 'Unauthorized to delete this comment' });
+    }
+
+    await Comment.deleteOne({ _id: commentId });
+    res.json({ success: true, message: 'Comment deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

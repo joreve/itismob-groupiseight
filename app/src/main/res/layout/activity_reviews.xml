@@ -85,6 +85,18 @@
                 android:gravity="center"
                 android:text="@string/reviews_empty_message" />
         </LinearLayout>
+
+        <!-- Floating Chat Bubble FAB for Writing a Review -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fab_add_review"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="20dp"
+            android:contentDescription="Write a review"
+            android:src="@drawable/ic_comment"
+            app:backgroundTint="?attr/colorPrimary"
+            app:tint="?attr/colorOnPrimary" />
     </FrameLayout>
 
 </LinearLayout>

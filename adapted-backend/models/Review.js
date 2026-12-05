@@ -13,4 +13,6 @@ const reviewSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+reviewSchema.index({ userEmail: 1, mediaKey: 1 }, { unique: true });
+
 module.exports = mongoose.model('Review', reviewSchema);
