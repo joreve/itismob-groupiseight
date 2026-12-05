@@ -349,12 +349,16 @@ public class ComparisonActivity extends AppCompatActivity {
         BackendApiService.getComparisonVotes(pairKey, userEmail, new BackendApiService.ComparisonVotesCallback() {
             @Override
             public void onSuccess(JSONObject voteStats) {
-                int sourceVotes = voteStats.optInt("sourceVotes", 0);
-                int targetVotes = voteStats.optInt("targetVotes", 0);
+                int apiSourceVotes = voteStats.optInt("sourceVotes", 0);
+                int apiTargetVotes = voteStats.optInt("targetVotes", 0);
                 int equalVotes = voteStats.optInt("equalVotes", 0);
-                String userVote = voteStats.optString("userVote", null);
+                String apiUserVote = voteStats.optString("userVote", "");
 
-                updatePollUI(sourceItem, targetItem, sourceVotes, targetVotes, equalVotes, userVote);
+                int uiSourceVotes = currentSourceId < currentTargetId ? apiSourceVotes : apiTargetVotes;
+                int uiTargetVotes = currentSourceId < currentTargetId ? apiTargetVotes : apiSourceVotes;
+                String uiUserVote = mapApiVerdictToUi(apiUserVote);
+
+                updatePollUI(sourceItem, targetItem, uiSourceVotes, uiTargetVotes, equalVotes, uiUserVote);
             }
 
             @Override
@@ -363,6 +367,28 @@ public class ComparisonActivity extends AppCompatActivity {
                 updatePollUI(sourceItem, targetItem, currentComparison.getSourceVotes(), currentComparison.getTargetVotes(), 0, null);
             }
         });
+    }
+
+    private String mapApiVerdictToUi(String apiVerdict) {
+        if ("EQUAL".equalsIgnoreCase(apiVerdict) || apiVerdict == null || apiVerdict.isEmpty()) {
+            return apiVerdict;
+        }
+        if (currentSourceId < currentTargetId) {
+            return apiVerdict;
+        } else {
+            return "SOURCE".equalsIgnoreCase(apiVerdict) ? "TARGET" : "SOURCE";
+        }
+    }
+
+    private String mapUiVerdictToApi(String uiVerdict) {
+        if ("EQUAL".equalsIgnoreCase(uiVerdict) || uiVerdict == null || uiVerdict.isEmpty()) {
+            return uiVerdict;
+        }
+        if (currentSourceId < currentTargetId) {
+            return uiVerdict;
+        } else {
+            return "SOURCE".equalsIgnoreCase(uiVerdict) ? "TARGET" : "SOURCE";
+        }
     }
 
     private void updatePollUI(MediaItem sourceItem, MediaItem targetItem, int sourceVotes, int targetVotes, int equalVotes, String userVote) {
@@ -425,18 +451,24 @@ public class ComparisonActivity extends AppCompatActivity {
         String pairKey = getVoteKey(currentSourceId, currentTargetId);
         String userEmail = new AuthManager(this).getLoggedInEmail();
 
-        BackendApiService.submitComparisonVote(pairKey, userEmail, verdict, new BackendApiService.ComparisonVotesCallback() {
+        String apiVerdict = mapUiVerdictToApi(verdict);
+
+        BackendApiService.submitComparisonVote(pairKey, userEmail, apiVerdict, new BackendApiService.ComparisonVotesCallback() {
             @Override
             public void onSuccess(JSONObject voteStats) {
-                int sourceVotes = voteStats.optInt("sourceVotes", 0);
-                int targetVotes = voteStats.optInt("targetVotes", 0);
+                int apiSourceVotes = voteStats.optInt("sourceVotes", 0);
+                int apiTargetVotes = voteStats.optInt("targetVotes", 0);
                 int equalVotes = voteStats.optInt("equalVotes", 0);
-                String userVote = voteStats.optString("userVote", "");
+                String apiUserVote = voteStats.optString("userVote", "");
+
+                int uiSourceVotes = currentSourceId < currentTargetId ? apiSourceVotes : apiTargetVotes;
+                int uiTargetVotes = currentSourceId < currentTargetId ? apiTargetVotes : apiSourceVotes;
+                String uiUserVote = mapApiVerdictToUi(apiUserVote);
 
                 MediaItem sourceItem = SampleMediaData.getMediaById(currentSourceId);
                 MediaItem targetItem = SampleMediaData.getMediaById(currentTargetId);
                 if (sourceItem != null && targetItem != null) {
-                    updatePollUI(sourceItem, targetItem, sourceVotes, targetVotes, equalVotes, userVote);
+                    updatePollUI(sourceItem, targetItem, uiSourceVotes, uiTargetVotes, equalVotes, uiUserVote);
                 }
                 
                 String votedName = "Tie";
