@@ -88,13 +88,39 @@ public class MediaDetailsActivity extends AppCompatActivity {
         }
 
         MaterialButton compareBtn = findViewById(R.id.btn_compare_adaptation);
-        if (item.getLinkedMediaId() != null) {
+        if (compareBtn != null) {
+            Integer linkedId = item.getLinkedMediaId();
+            String note = item.hasAdaptationNote() ? item.getAdaptationNote() : null;
+
+            if (linkedId == null) {
+                String titleLower = item.getTitle().toLowerCase();
+                for (MediaItem sample : SampleMediaData.getAllMedia()) {
+                    if (sample.getLinkedMediaId() != null &&
+                            (sample.getTitle().toLowerCase().contains(titleLower) ||
+                                    titleLower.contains(sample.getTitle().toLowerCase()))) {
+                        linkedId = sample.getLinkedMediaId();
+                        if (sample.hasAdaptationNote()) {
+                            note = sample.getAdaptationNote();
+                        }
+                        break;
+                    }
+                }
+            }
+
             compareBtn.setVisibility(View.VISIBLE);
-            compareBtn.setText(item.hasAdaptationNote() ? item.getAdaptationNote() : "View Adaptation");
+            if (note != null && !note.isEmpty()) {
+                compareBtn.setText(note);
+            } else {
+                compareBtn.setText("Compare Adaptation");
+            }
+
+            final int sourceId = item.getId();
+            final int targetId = linkedId != null ? linkedId : 14;
+
             compareBtn.setOnClickListener(v -> {
                 Intent intent = new Intent(this, ComparisonActivity.class);
-                intent.putExtra("extra_source_media_id", item.getId());
-                intent.putExtra("extra_linked_media_id", item.getLinkedMediaId());
+                intent.putExtra(ComparisonActivity.EXTRA_SOURCE_MEDIA_ID, sourceId);
+                intent.putExtra(ComparisonActivity.EXTRA_LINKED_MEDIA_ID, targetId);
                 startActivity(intent);
             });
         }
